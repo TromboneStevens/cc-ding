@@ -1,97 +1,90 @@
-// CC Ding - plays a sound when a golden cookie (shimmer) appears in Cookie Clicker.
+// CC Auto - content script (isolated world).
+//
+// MV3 content scripts run in an isolated world and cannot touch the page's
+// `Game` object. So this script injects page.js into the page's MAIN world
+// (via a <script src> tag), and the two halves talk over window.postMessage:
+//
+//   content.js  --(CC_AUTO_SETTINGS)-->  page.js     (push settings/config)
+//   page.js     --(CC_AUTO_READY)------>  content.js (page asks for settings)
+//
+// Settings live in browser.storage.local so the popup, content script, and
+// page script all stay in sync.
 (() => {
   "use strict";
 
-  const DEFAULTS = { enabled: true, volume: 0.7 };
+  const DEFAULTS = {
+    masterEnabled: false,
+
+    autoClick: false,
+    clicksPerSecond: 15,
+
+    autoGolden: true,
+    autoWrath: false, // red (wrath) cookies: off by default, they can be bad
+    goldenDelayMs: 300,
+
+    autoLump: true,
+
+    autoStock: false,
+    stockBuyBelow: 15, // buy when a stock's value is at/under this % of ceiling
+    stockSellAbove: 85, // sell when at/over this % of ceiling
+
+    autoGarden: false,
+    gardenMode: "goldenclover", // "goldenclover" | "bakeberry" | "unlock"
+  };
+
   let settings = { ...DEFAULTS };
 
-  const soundUrl = browser.runtime.getURL("ding.wav");
-
-  // Preload the audio so playback is instant when a cookie appears.
-  const audio = new Audio(soundUrl);
-  audio.preload = "auto";
-
-  function playDing() {
-    if (!settings.enabled) return;
-    try {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.volume = settings.volume;
-      const p = audio.play();
-      if (p && typeof p.catch === "function") {
-        // Autoplay can be blocked until the user interacts with the page.
-        // In Cookie Clicker the user is clicking constantly, so this is rare.
-        p.catch(() => {});
-      }
-    } catch (e) {
-      // Ignore playback errors; nothing we can do without user interaction.
-    }
+  // --- Inject the page-world script ---------------------------------------
+  function inject() {
+    const s = document.createElement("script");
+    s.src = browser.runtime.getURL("page.js");
+    s.onload = function () {
+      // Keep the DOM clean once the script has executed.
+      this.remove();
+    };
+    (document.head || document.documentElement).appendChild(s);
   }
 
-  // Golden cookies are <div class="shimmer"> added inside <div id="shimmers">.
-  // "wrath" shimmers (red, from the Grandmapocalypse) also use .shimmer; we
-  // ding for any shimmer appearing since they're all clickable opportunities.
-  function isGoldenShimmer(node) {
-    return (
-      node &&
-      node.nodeType === Node.ELEMENT_NODE &&
-      node.classList &&
-      node.classList.contains("shimmer")
+  // --- Messaging ----------------------------------------------------------
+  function pushSettings() {
+    window.postMessage(
+      { source: "cc-auto-content", type: "CC_AUTO_SETTINGS", settings },
+      "*"
     );
   }
 
-  function watch(container) {
-    const observer = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        for (const node of m.addedNodes) {
-          if (isGoldenShimmer(node)) {
-            playDing();
-            return; // one ding per mutation batch is plenty
-          }
-        }
-      }
-    });
-    observer.observe(container, { childList: true });
-
-    // In case a shimmer is already on screen when we start watching.
-    if (container.querySelector(".shimmer")) {
-      playDing();
+  // page.js announces it's alive and ready for config.
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== "cc-auto-page") return;
+    if (data.type === "CC_AUTO_READY") {
+      pushSettings();
     }
-  }
+  });
 
-  // The #shimmers container may not exist immediately after load; wait for it.
-  function init() {
-    const existing = document.getElementById("shimmers");
-    if (existing) {
-      watch(existing);
-      return;
-    }
-    const bodyObserver = new MutationObserver(() => {
-      const el = document.getElementById("shimmers");
-      if (el) {
-        bodyObserver.disconnect();
-        watch(el);
-      }
-    });
-    bodyObserver.observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-    });
-  }
-
-  // Load saved settings, then start.
+  // --- Settings load + live updates ---------------------------------------
   browser.storage.local
     .get(DEFAULTS)
     .then((stored) => {
       settings = { ...DEFAULTS, ...stored };
     })
     .catch(() => {})
-    .finally(init);
+    .finally(() => {
+      inject();
+      // Also push once shortly after injection in case READY was missed.
+      setTimeout(pushSettings, 500);
+    });
 
-  // React to settings changes from the popup live.
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes.enabled) settings.enabled = changes.enabled.newValue;
-    if (changes.volume) settings.volume = changes.volume.newValue;
+    let changed = false;
+    for (const key of Object.keys(changes)) {
+      if (key in settings) {
+        settings[key] = changes[key].newValue;
+        changed = true;
+      }
+    }
+    if (changed) pushSettings();
   });
 })();
