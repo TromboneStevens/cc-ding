@@ -3,77 +3,247 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CC Ding</title>
+    <title>CC Auto</title>
     <style>
       :root {
         color-scheme: dark;
       }
       body {
-        width: 240px;
+        width: 280px;
         margin: 0;
         padding: 14px 16px;
-        font: 14px/1.4 system-ui, sans-serif;
+        font: 13px/1.4 system-ui, sans-serif;
         background: #2b1d10;
         color: #f4e3c6;
       }
       h1 {
         font-size: 15px;
-        margin: 0 0 12px;
+        margin: 0 0 4px;
         display: flex;
         align-items: center;
         gap: 6px;
+      }
+      .sub {
+        font-size: 11px;
+        opacity: 0.6;
+        margin: 0 0 12px;
+      }
+      fieldset {
+        border: 1px solid #52412b;
+        border-radius: 8px;
+        margin: 0 0 12px;
+        padding: 8px 12px 12px;
+      }
+      legend {
+        font-weight: 600;
+        padding: 0 6px;
+        color: #e7b858;
       }
       .row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin: 10px 0;
+        margin: 8px 0;
+        gap: 8px;
       }
-      label {
+      .row label {
         user-select: none;
+        flex: 1;
+      }
+      .row .val {
+        min-width: 34px;
+        text-align: right;
+        opacity: 0.8;
+        font-variant-numeric: tabular-nums;
       }
       input[type="range"] {
-        width: 110px;
+        width: 120px;
       }
-      button {
-        width: 100%;
-        margin-top: 8px;
-        padding: 8px;
-        border: 0;
-        border-radius: 6px;
-        background: #d9a441;
-        color: #2b1d10;
-        font-weight: 600;
+      select {
+        background: #3a2a18;
+        color: #f4e3c6;
+        border: 1px solid #52412b;
+        border-radius: 5px;
+        padding: 3px 6px;
+      }
+      .master {
+        background: #3a2a18;
+        border: 1px solid #52412b;
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+      }
+      .master .row {
+        margin: 0;
+      }
+      .master label {
+        font-weight: 700;
+        font-size: 14px;
+      }
+      /* iOS-style switch */
+      .switch {
+        position: relative;
+        display: inline-block;
+        width: 40px;
+        height: 22px;
+        flex: 0 0 auto;
+      }
+      .switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .slider {
+        position: absolute;
         cursor: pointer;
+        inset: 0;
+        background: #6b5435;
+        border-radius: 22px;
+        transition: 0.15s;
       }
-      button:hover {
-        background: #e7b858;
+      .slider:before {
+        content: "";
+        position: absolute;
+        height: 16px;
+        width: 16px;
+        left: 3px;
+        bottom: 3px;
+        background: #f4e3c6;
+        border-radius: 50%;
+        transition: 0.15s;
+      }
+      input:checked + .slider {
+        background: #d9a441;
+      }
+      input:checked + .slider:before {
+        transform: translateX(18px);
       }
       .hint {
-        margin-top: 10px;
+        margin: 8px 0 0;
         font-size: 11px;
-        opacity: 0.7;
+        opacity: 0.65;
+      }
+      .disabled {
+        opacity: 0.45;
+        pointer-events: none;
       }
     </style>
   </head>
   <body>
-    <h1>🍪 CC Ding</h1>
+    <h1>🍪 CC Auto</h1>
+    <p class="sub">Automation for orteil.dashnet.org/cookieclicker</p>
 
-    <div class="row">
-      <label for="enabled">Play sound</label>
-      <input type="checkbox" id="enabled" />
+    <div class="master">
+      <div class="row">
+        <label for="masterEnabled">Automation ON</label>
+        <span class="switch">
+          <input type="checkbox" id="masterEnabled" />
+          <span class="slider"></span>
+        </span>
+      </div>
     </div>
 
-    <div class="row">
-      <label for="volume">Volume</label>
-      <input type="range" id="volume" min="0" max="1" step="0.05" />
-    </div>
+    <div id="features">
+      <fieldset>
+        <legend>Clicking</legend>
+        <div class="row">
+          <label for="autoClick">Auto-click big cookie</label>
+          <span class="switch"
+            ><input type="checkbox" id="autoClick" /><span class="slider"></span
+          ></span>
+        </div>
+        <div class="row">
+          <label for="clicksPerSecond">Clicks / sec</label>
+          <input
+            type="range"
+            id="clicksPerSecond"
+            min="1"
+            max="30"
+            step="1"
+          />
+          <span class="val" id="clicksPerSecondVal"></span>
+        </div>
+      </fieldset>
 
-    <button id="test">Test sound</button>
+      <fieldset>
+        <legend>Cookies &amp; lumps</legend>
+        <div class="row">
+          <label for="autoGolden">Pop golden cookies</label>
+          <span class="switch"
+            ><input type="checkbox" id="autoGolden" /><span class="slider"></span
+          ></span>
+        </div>
+        <div class="row">
+          <label for="autoWrath">Pop red (wrath) cookies</label>
+          <span class="switch"
+            ><input type="checkbox" id="autoWrath" /><span class="slider"></span
+          ></span>
+        </div>
+        <div class="row">
+          <label for="goldenDelayMs">Pop delay (ms)</label>
+          <input
+            type="range"
+            id="goldenDelayMs"
+            min="0"
+            max="3000"
+            step="100"
+          />
+          <span class="val" id="goldenDelayMsVal"></span>
+        </div>
+        <div class="row">
+          <label for="autoLump">Harvest sugar lumps</label>
+          <span class="switch"
+            ><input type="checkbox" id="autoLump" /><span class="slider"></span
+          ></span>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Stock market (Bank)</legend>
+        <div class="row">
+          <label for="autoStock">Auto-trade stocks</label>
+          <span class="switch"
+            ><input type="checkbox" id="autoStock" /><span class="slider"></span
+          ></span>
+        </div>
+        <div class="row">
+          <label for="stockBuyBelow">Buy below (% ceiling)</label>
+          <input type="range" id="stockBuyBelow" min="0" max="100" step="5" />
+          <span class="val" id="stockBuyBelowVal"></span>
+        </div>
+        <div class="row">
+          <label for="stockSellAbove">Sell above (% ceiling)</label>
+          <input type="range" id="stockSellAbove" min="0" max="100" step="5" />
+          <span class="val" id="stockSellAboveVal"></span>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Garden (Farm)</legend>
+        <div class="row">
+          <label for="autoGarden">Auto-farm garden</label>
+          <span class="switch"
+            ><input type="checkbox" id="autoGarden" /><span class="slider"></span
+          ></span>
+        </div>
+        <div class="row">
+          <label for="gardenMode">Mode</label>
+          <select id="gardenMode">
+            <option value="goldenclover">Golden clover (more golden cookies)</option>
+            <option value="bakeberry">Bakeberry (cookie boost)</option>
+            <option value="unlock">Harvest matured only</option>
+          </select>
+        </div>
+        <p class="hint">
+          Needs the Garden unlocked. Golden clover and bakeberry must already be
+          an unlocked seed.
+        </p>
+      </fieldset>
+    </div>
 
     <p class="hint">
-      Dings when a golden cookie appears at
-      orteil.dashnet.org/cookieclicker
+      Settings apply live. This is a cheat-style automation for a single-player
+      idle game.
     </p>
 
     <script src="popup.js"></script>

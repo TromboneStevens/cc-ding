@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "CC Ding - Golden Cookie Alert",
-  "version": "1.0.0",
-  "description": "Plays a sound effect when a golden cookie appears in Cookie Clicker.",
+  "name": "CC Auto - Cookie Clicker Automation",
+  "version": "2.0.0",
+  "description": "Automates Cookie Clicker: auto-clicks the big cookie, pops golden/red cookies, trades the Stock Market, and farms the Garden.",
   "icons": {
     "48": "icons/icon-48.png",
     "96": "icons/icon-96.png"
@@ -10,7 +10,7 @@
   "permissions": ["storage"],
   "web_accessible_resources": [
     {
-      "resources": ["ding.wav"],
+      "resources": ["page.js"],
       "matches": ["https://orteil.dashnet.org/*"]
     }
   ],
@@ -23,7 +23,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "CC Ding settings",
+    "default_title": "CC Auto settings",
     "default_icon": {
       "48": "icons/icon-48.png",
       "96": "icons/icon-96.png"
