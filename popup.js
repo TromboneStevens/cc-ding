@@ -1,5 +1,9 @@
 // CC Auto - popup. Reads/writes settings in browser.storage.local; the content
 // script and page script react to storage changes live.
+
+// Use whichever extension namespace exists (Firefox: browser, Chromium: chrome).
+const ext = typeof browser !== "undefined" ? browser : chrome;
+
 const DEFAULTS = {
   masterEnabled: false,
   autoClick: false,
@@ -44,11 +48,18 @@ function reflectRangeLabels() {
 
 function reflectMasterState() {
   // Dim the feature panel when automation is off, so it's clear nothing runs.
-  $("features").classList.toggle("disabled", !$("masterEnabled").checked);
+  // The controls stay clickable so you can configure them first.
+  $("features").classList.toggle("dimmed", !$("masterEnabled").checked);
 }
 
 async function load() {
-  const s = { ...DEFAULTS, ...(await browser.storage.local.get(DEFAULTS)) };
+  let stored = {};
+  try {
+    stored = await ext.storage.local.get(DEFAULTS);
+  } catch (e) {
+    console.error("[CC Auto] failed to load settings:", e);
+  }
+  const s = { ...DEFAULTS, ...stored };
   for (const id of CHECKBOXES) $(id).checked = Boolean(s[id]);
   for (const id of RANGES) $(id).value = Number(s[id]);
   for (const id of SELECTS) $(id).value = s[id];
@@ -57,7 +68,7 @@ async function load() {
 }
 
 function save(key, value) {
-  browser.storage.local.set({ [key]: value });
+  ext.storage.local.set({ [key]: value });
 }
 
 function wire() {
@@ -78,5 +89,7 @@ function wire() {
   }
 }
 
+// Attach listeners first so the controls always respond, even if loading the
+// saved values happens to fail. Then populate the controls from storage.
 wire();
 load();
