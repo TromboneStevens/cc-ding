@@ -46,7 +46,7 @@
         margin: 8px 0;
         gap: 8px;
       }
-      .row label {
+      .row > .lbl {
         user-select: none;
         flex: 1;
       }
@@ -76,26 +76,32 @@
       .master .row {
         margin: 0;
       }
-      .master label {
+      .master .lbl {
         font-weight: 700;
         font-size: 14px;
       }
-      /* iOS-style switch */
+      /* iOS-style switch. The whole control is a <label> wrapping the real
+         (visually hidden) checkbox, so clicking anywhere on the pill toggles
+         it — the slider span is not separately wired up in JS. */
       .switch {
         position: relative;
         display: inline-block;
         width: 40px;
         height: 22px;
         flex: 0 0 auto;
+        cursor: pointer;
       }
       .switch input {
+        position: absolute;
         opacity: 0;
-        width: 0;
-        height: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        cursor: pointer;
       }
       .slider {
         position: absolute;
-        cursor: pointer;
+        pointer-events: none; /* clicks go to the label/checkbox, not here */
         inset: 0;
         background: #6b5435;
         border-radius: 22px;
@@ -137,11 +143,11 @@
 
     <div class="master">
       <div class="row">
-        <label for="masterEnabled">Automation ON</label>
-        <span class="switch">
+        <span class="lbl">Automation ON</span>
+        <label class="switch">
           <input type="checkbox" id="masterEnabled" />
           <span class="slider"></span>
-        </span>
+        </label>
       </div>
     </div>
 
@@ -149,20 +155,15 @@
       <fieldset>
         <legend>Clicking</legend>
         <div class="row">
-          <label for="autoClick">Auto-click big cookie</label>
-          <span class="switch"
-            ><input type="checkbox" id="autoClick" /><span class="slider"></span
-          ></span>
+          <span class="lbl">Auto-click big cookie</span>
+          <label class="switch">
+            <input type="checkbox" id="autoClick" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
-          <label for="clicksPerSecond">Clicks / sec</label>
-          <input
-            type="range"
-            id="clicksPerSecond"
-            min="1"
-            max="30"
-            step="1"
-          />
+          <label class="lbl" for="clicksPerSecond">Clicks / sec</label>
+          <input type="range" id="clicksPerSecond" min="1" max="30" step="1" />
           <span class="val" id="clicksPerSecondVal"></span>
         </div>
       </fieldset>
@@ -170,51 +171,49 @@
       <fieldset>
         <legend>Cookies &amp; lumps</legend>
         <div class="row">
-          <label for="autoGolden">Pop golden cookies</label>
-          <span class="switch"
-            ><input type="checkbox" id="autoGolden" /><span class="slider"></span
-          ></span>
+          <span class="lbl">Pop golden cookies</span>
+          <label class="switch">
+            <input type="checkbox" id="autoGolden" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
-          <label for="autoWrath">Pop red (wrath) cookies</label>
-          <span class="switch"
-            ><input type="checkbox" id="autoWrath" /><span class="slider"></span
-          ></span>
+          <span class="lbl">Pop red (wrath) cookies</span>
+          <label class="switch">
+            <input type="checkbox" id="autoWrath" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
-          <label for="goldenDelayMs">Pop delay (ms)</label>
-          <input
-            type="range"
-            id="goldenDelayMs"
-            min="0"
-            max="3000"
-            step="100"
-          />
+          <label class="lbl" for="goldenDelayMs">Pop delay (ms)</label>
+          <input type="range" id="goldenDelayMs" min="0" max="3000" step="100" />
           <span class="val" id="goldenDelayMsVal"></span>
         </div>
         <div class="row">
-          <label for="autoLump">Harvest sugar lumps</label>
-          <span class="switch"
-            ><input type="checkbox" id="autoLump" /><span class="slider"></span
-          ></span>
+          <span class="lbl">Harvest sugar lumps</span>
+          <label class="switch">
+            <input type="checkbox" id="autoLump" />
+            <span class="slider"></span>
+          </label>
         </div>
       </fieldset>
 
       <fieldset>
         <legend>Stock market (Bank)</legend>
         <div class="row">
-          <label for="autoStock">Auto-trade stocks</label>
-          <span class="switch"
-            ><input type="checkbox" id="autoStock" /><span class="slider"></span
-          ></span>
+          <span class="lbl">Auto-trade stocks</span>
+          <label class="switch">
+            <input type="checkbox" id="autoStock" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
-          <label for="stockBuyBelow">Buy below (% ceiling)</label>
+          <label class="lbl" for="stockBuyBelow">Buy below (% ceiling)</label>
           <input type="range" id="stockBuyBelow" min="0" max="100" step="5" />
           <span class="val" id="stockBuyBelowVal"></span>
         </div>
         <div class="row">
-          <label for="stockSellAbove">Sell above (% ceiling)</label>
+          <label class="lbl" for="stockSellAbove">Sell above (% ceiling)</label>
           <input type="range" id="stockSellAbove" min="0" max="100" step="5" />
           <span class="val" id="stockSellAboveVal"></span>
         </div>
@@ -223,13 +222,14 @@
       <fieldset>
         <legend>Garden (Farm)</legend>
         <div class="row">
-          <label for="autoGarden">Auto-farm garden</label>
-          <span class="switch"
-            ><input type="checkbox" id="autoGarden" /><span class="slider"></span
-          ></span>
+          <span class="lbl">Auto-farm garden</span>
+          <label class="switch">
+            <input type="checkbox" id="autoGarden" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
-          <label for="gardenMode">Mode</label>
+          <label class="lbl" for="gardenMode">Mode</label>
           <select id="gardenMode">
             <option value="goldenclover">Golden clover (more golden cookies)</option>
             <option value="bakeberry">Bakeberry (cookie boost)</option>
