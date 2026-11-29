@@ -47,6 +47,7 @@
     godzamokProtectWrinklers: false,
     grimoire: false,
     grimoireRequireBuff: true,
+    optimizerAchievements: true,
   };
 
   let settings = { ...DEFAULTS };

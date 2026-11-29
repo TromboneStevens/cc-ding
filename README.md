@@ -82,6 +82,14 @@ has its own toggle so you can mix and match.
     (set 0 to wait no matter how far off it is); only if the best buy is farther
     away than that does it spend on the best currently-affordable option.
   - *Include upgrades* — rank store upgrades alongside buildings.
+  - *Value building achievements* — when scoring a building, if buying the next
+    one would unlock an "own N of this building" achievement, the extra CpS that
+    achievement grants (through the milk/Kitten multipliers) is folded into the
+    purchase's payback. This nudges the optimizer toward purchases that bag an
+    achievement — e.g. rounding a building up to the next threshold (50, 100,
+    150, …). Only building-count achievements qualify, since those are the only
+    ones a purchase can actually trigger; cookie-total, click, and event
+    achievements happen passively as you play and aren't buy decisions.
   - *In-game highlight & panel* — outlines the recommended building or store
     upgrade with a glowing ring right on its button in the game, and shows a
     small panel (bottom-right) with the current pick, its payback time, and the

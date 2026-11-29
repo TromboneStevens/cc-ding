@@ -33,6 +33,7 @@ const DEFAULTS = {
   godzamokProtectWrinklers: false,
   grimoire: false,
   grimoireRequireBuff: true,
+  optimizerAchievements: true,
 };
 
 // Which control type each setting uses.
@@ -52,6 +53,7 @@ const CHECKBOXES = [
   "godzamokProtectWrinklers",
   "grimoire",
   "grimoireRequireBuff",
+  "optimizerAchievements",
 ];
 const RANGES = [
   "clicksPerSecond",

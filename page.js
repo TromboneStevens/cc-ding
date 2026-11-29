@@ -66,6 +66,12 @@
     // so the summoned cookie stacks on top for a big combo.
     grimoire: false,
     grimoireRequireBuff: true, // only cast while a frenzy/boost is already on
+
+    // Optimizer: when valuing a building, also credit the CpS gain from any
+    // "own N of this building" achievement the purchase would unlock (which
+    // raises milk and thus the Kitten multipliers). Only building-count
+    // achievements qualify — those are the ones a purchase can trigger.
+    optimizerAchievements: true,
   };
 
   let settings = { ...DEFAULTS };
@@ -732,19 +738,73 @@
     }
   }
 
+  // If owning `targetAmount` of this building would unlock an "own N of this
+  // building" achievement that isn't won yet, return that achievement; else
+  // null. These are the tiered achievements (threshold = Tiers[tier].achievUnlock
+  // = 1,50,100,150,200,...). Only normal-pool, not-yet-won ones count.
+  function buildingCountAchievementAt(b, targetAmount) {
+    try {
+      const tiered = b.tieredAchievs;
+      if (!tiered || !Game.Tiers) return null;
+      for (const tier in tiered) {
+        const ach = tiered[tier];
+        if (!ach || ach.won) continue;
+        if (ach.pool && ach.pool !== "" && ach.pool !== "normal") continue;
+        const t = Game.Tiers[tier];
+        if (t && typeof t.achievUnlock === "number" && targetAmount >= t.achievUnlock) {
+          // Only the threshold we're newly crossing (previous amount was below).
+          return { ach: ach, threshold: t.achievUnlock };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
   // Marginal CpS of buying one more of a building, measured non-destructively:
   // bump amount, recalc, read delta, restore. No cookies spent, price base uses
   // (amount - free) so nothing is corrupted.
+  //
+  // If the purchase would cross a building-count achievement threshold (and the
+  // optimizerAchievements setting is on), we also temporarily mark that
+  // achievement won and bump the milk level before recalculating, so the delta
+  // includes the extra CpS the achievement grants through the Kitten (milk)
+  // multipliers. This nudges the optimizer toward purchases that bag an
+  // achievement. Everything is restored afterward.
   function buildingMarginalCps(b, baseCps) {
     let delta = 0;
+    let achApplied = null;
+    const prevMilk = Game.milkProgress;
+    const prevOwned = Game.AchievementsOwned;
     try {
       b.amount++;
+      if (settings.optimizerAchievements) {
+        const hit = buildingCountAchievementAt(b, b.amount);
+        if (hit) {
+          achApplied = hit.ach;
+          achApplied.won = 1;
+          Game.AchievementsOwned = (Game.AchievementsOwned || 0) + 1;
+          // Milk scales with achievements owned (milkProgress = owned/25); mirror
+          // the game's own formula so CalculateGains sees the boosted milk.
+          Game.milkProgress = Game.AchievementsOwned / 25;
+        }
+      }
       const after = recalcCps();
+      // restore
+      if (achApplied) {
+        achApplied.won = 0;
+        Game.AchievementsOwned = prevOwned;
+        Game.milkProgress = prevMilk;
+      }
       b.amount--;
-      recalcCps(); // restore
+      recalcCps();
       delta = after - baseCps;
     } catch (e) {
       try {
+        if (achApplied) {
+          achApplied.won = 0;
+          Game.AchievementsOwned = prevOwned;
+          Game.milkProgress = prevMilk;
+        }
         b.amount = Math.max(0, b.amount);
         recalcCps();
       } catch (e2) {}
