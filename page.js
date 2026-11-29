@@ -103,22 +103,33 @@
   // so the throttle check always passes, and pass the click amount explicitly.
   // We still pace ourselves with our own timer (using the game clock, Date.now,
   // to match Game.lastClick) so clicksPerSecond is honored.
+  // The game's hard cap is 50 clicks/second (the 1000/50 = 20ms floor in
+  // ClickCookie for an eventless call). We reset Game.lastClick=0 per click so
+  // every one counts, and issue as many clicks as the elapsed time allows each
+  // tick (a catch-up loop), so the achieved rate isn't limited by how often the
+  // fast loop happens to fire. Capped per tick so a long pause can't dump a huge
+  // burst at once.
+  const MAX_CPS = 50;
   let lastClick = 0;
   function tickClick() {
     if (!settings.autoClick) return;
     if (typeof Game.ClickCookie !== "function") return;
-    const cps = clamp(settings.clicksPerSecond, 1, 30);
+    const cps = clamp(settings.clicksPerSecond, 1, MAX_CPS);
     const interval = 1000 / cps;
     const now = Date.now();
-    if (now - lastClick < interval) return;
-    lastClick = now;
+    if (lastClick === 0) lastClick = now - interval;
+    let due = Math.floor((now - lastClick) / interval);
+    if (due <= 0) return;
+    due = Math.min(due, 60); // never fire more than ~2s worth in one tick
+    const amount =
+      typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 1;
     guard(() => {
-      // Defeat the game's own 20ms rate-limit so every scheduled click counts.
-      Game.lastClick = 0;
-      const amount =
-        typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 1;
-      Game.ClickCookie(0, amount);
+      for (let i = 0; i < due; i++) {
+        Game.lastClick = 0; // defeat the game's rate-limit so each click counts
+        Game.ClickCookie(0, amount);
+      }
     });
+    lastClick += due * interval;
   }
 
   // ---------------------------------------------------------------- shimmers
@@ -1203,6 +1214,11 @@
 
   function godzamokActive() {
     try {
+      // Safeguard: never sell buildings unless the auto-clicker is on. Godzamok
+      // only pays off while clicking, and selling your whole economy with no
+      // clicking would just be a loss. This is the hard guard (independent of
+      // the popup UI), so the combo can't fire by accident.
+      if (!settings.autoClick) return false;
       return !!(settings.godzamok && Game.hasGod && Game.hasGod("ruin"));
     } catch (e) {
       return false;
@@ -1366,7 +1382,7 @@
     );
   }
 
-  setInterval(fastLoop, 1000 / 30); // ~30 Hz: supports up to 30 CPS cleanly
+  setInterval(fastLoop, 1000 / 60); // ~60 Hz; tickClick catches up to 50 CPS
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly

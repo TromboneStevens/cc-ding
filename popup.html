@@ -124,6 +124,10 @@
       input:checked + .slider:before {
         transform: translateX(18px);
       }
+      input:disabled + .slider {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
       .hint {
         margin: 8px 0 0;
         font-size: 11px;
@@ -163,7 +167,7 @@
         </div>
         <div class="row">
           <label class="lbl" for="clicksPerSecond">Clicks / sec</label>
-          <input type="range" id="clicksPerSecond" min="1" max="30" step="1" />
+          <input type="range" id="clicksPerSecond" min="1" max="50" step="1" />
           <span class="val" id="clicksPerSecondVal"></span>
         </div>
       </fieldset>
@@ -368,6 +372,11 @@
             <span class="slider"></span>
           </label>
         </div>
+        <p class="hint" id="godzamokGuardNote" style="display:none;color:#ffb3b3;">
+          ⚠ Requires <b>Auto-click</b> to be on &mdash; selling your buildings
+          only pays off while clicking, so this stays off until you enable the
+          auto-clicker.
+        </p>
         <div class="row">
           <label class="lbl" for="godzamokSellPct">Sell % of each building</label>
           <input type="range" id="godzamokSellPct" min="10" max="100" step="10" />
