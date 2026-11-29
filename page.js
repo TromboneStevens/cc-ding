@@ -1083,51 +1083,39 @@
     buyTargetIfAffordable();
   }
 
-  // Buy the current target if we can afford it within the reserve. Called both
-  // at the end of a re-rank and by the fast execute loop between re-ranks, so a
-  // purchase happens as soon as the cookies are there (not up to a second
-  // later). Cheap: no ranking, just an affordability check + buy.
+  // Buy the current target if we can afford it within the reserve. Called at the
+  // end of a re-rank and by the fast execute loop (~10x/s), so a purchase
+  // happens as soon as the cookies are there rather than up to a second later.
+  // Cheap: no ranking, just an affordability check + a single buy per call.
+  //
+  // IMPORTANT: this does exactly ONE buy and does NOT re-rank or recurse. After
+  // buying it clears lastTarget; the next target is chosen by the normal 1 Hz
+  // optimizerLoop (or an on-click bump). The earlier version re-ranked itself
+  // via setTimeout after every buy, which — with many cheap items affordable at
+  // once — spawned a flood of full re-ranks and froze the page. We rely on the
+  // steady loops instead, which is bounded and safe.
   function buyTargetIfAffordable() {
     if (settings.optimizerAction !== "buy") return;
     if (gzState === "sold") return; // don't fight a Godzamok combo
     const target = lastTarget;
     if (!target || !target.obj) return;
-    // Spendable = bank minus the % reserve (recomputed live as the bank grows)
-    // minus the garden hold snapshot from the last re-rank.
     const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
     const spendable = Game.cookies * (1 - reservePct) - (lastReserveAmount || 0);
     let price;
     try {
       price = target.obj.getPrice();
     } catch (e) {
+      lastTarget = null;
       return;
     }
-    if (!(price > 0) || price > spendable) return;
-    let bought = false;
+    if (!(price > 0) || price > spendable) return; // keep waiting
     try {
-      if (target.kind === "building") {
-        target.obj.buy(1);
-        bought = true;
-      } else if (typeof target.obj.buy === "function") {
-        target.obj.buy();
-        bought = true;
-      }
+      if (target.kind === "building") target.obj.buy(1);
+      else if (typeof target.obj.buy === "function") target.obj.buy();
     } catch (e) {}
-    // This target is spent; clear it and re-rank immediately so the next pick is
-    // ready right away (rather than waiting for the 1s loop). This keeps rapid
-    // consecutive purchases snappy — the expensive ranking still only runs on
-    // demand, not every 100ms.
+    // Spent: clear it. The next optimizerLoop (<=1s) or an on-click bump picks
+    // the next target. No re-rank here — that's what caused the freeze.
     lastTarget = null;
-    if (bought) {
-      // Re-rank on the next task (not synchronously) so the next target is ready
-      // almost immediately for rapid consecutive buys, without deep recursion.
-      setTimeout(() => {
-        if (settings.masterEnabled && settings.optimizer && gameReady()) {
-          guard(tickOptimizer);
-          updateOverlay();
-        }
-      }, 0);
-    }
   }
 
   // Read-only ascension advice. Prestige math (from the game):
@@ -1975,12 +1963,26 @@
     tickGrimoire();
   }
 
-  // Fast execute loop: buys the already-chosen target the instant it's
-  // affordable, so purchases don't wait up to a second for the next re-rank.
-  // Cheap — it only does an affordability check, never re-ranks.
+  // Fast execute loop (~10x/s): buys the already-chosen target the instant it's
+  // affordable. If we just spent the target (lastTarget === null), re-rank to
+  // line up the next one — but THROTTLED so rapid buys can't trigger a flood of
+  // full re-ranks (that froze the page before). At most one re-rank per
+  // OPT_RERANK_MIN_MS, independent of how fast we're buying.
+  let lastRerankAt = 0;
+  const OPT_RERANK_MIN_MS = 200;
   function buyLoop() {
     if (!settings.masterEnabled || !settings.optimizer || !gameReady()) return;
-    buyTargetIfAffordable();
+    if (settings.optimizerAction !== "buy") return;
+    if (lastTarget) {
+      buyTargetIfAffordable();
+      return;
+    }
+    // No target queued (just bought, or nothing chosen yet): re-rank, throttled.
+    const now = Date.now();
+    if (now - lastRerankAt < OPT_RERANK_MIN_MS) return;
+    lastRerankAt = now;
+    guard(tickOptimizer);
+    updateOverlay();
   }
 
   function optimizerLoop() {
