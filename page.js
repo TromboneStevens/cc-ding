@@ -840,7 +840,10 @@
   let lastReco = null;
 
   function tickOptimizer() {
-    if (!settings.optimizer) return;
+    if (!settings.optimizer) {
+      lastReco = null; // clear any stale pick so the UI/overlay don't show it
+      return;
+    }
     if (!Game.ObjectsById) return;
     // Stand down while a Godzamok combo is in progress: the optimizer must not
     // rebuy the buildings Godzamok just sold (that would waste cookies and kill
@@ -1168,19 +1171,28 @@
     const el = recoElement(reco);
     setHilite(el);
 
+    // Live "true cookies/sec" line, always shown.
+    const rates = computeTrueRate();
+    const rateLine =
+      "<div style='opacity:.85'>" +
+      fmtNum(rates.total) +
+      "/s" +
+      (rates.click > 0 ? " <span style='opacity:.7'>(+" + fmtNum(rates.click) + "/s clicks)</span>" : "") +
+      "</div>";
+
+    panel.style.display = "block";
     if (!reco) {
-      panel.style.display = "block";
       panel.innerHTML =
-        '<div class="ccAutoTitle">🍪 Best buy</div>No recommendation yet.';
+        '<div class="ccAutoTitle">🍪 CC Auto</div>' + rateLine;
       return;
     }
     const asc = ascensionAdvice();
     const mode = settings.optimizerAction === "buy" ? "auto-buying" : "recommended";
-    panel.style.display = "block";
     panel.innerHTML =
       '<div class="ccAutoTitle">🍪 Best buy (' +
       mode +
       ")</div>" +
+      rateLine +
       "<b>" +
       reco.name +
       "</b> <span style='opacity:.7'>(" +
@@ -1445,7 +1457,8 @@
     }
     tickOptimizer();
     updateOverlay();
-    // Push the current recommendation + ascension advice to the popup.
+    // Push a status snapshot to the popup: live true cookies/sec, the current
+    // best-buy pick, and ascension advice.
     const reco = lastReco
       ? {
           kind: lastReco.kind,
@@ -1457,14 +1470,41 @@
     if (window.__ccOptDebug) {
       console.log("[CC Auto opt]", reco ? reco.name + " payback " + reco.payback : "no reco");
     }
+    const rates = computeTrueRate();
     window.postMessage(
       {
         source: "cc-auto-page",
         type: "CC_AUTO_STATUS",
-        status: { reco, ascension: ascensionAdvice() },
+        status: {
+          reco,
+          ascension: ascensionAdvice(),
+          trueRate: rates.total,
+          clickRate: rates.click,
+        },
       },
       "*"
     );
+  }
+
+  // "True" cookies per second: passive CpS (Game.cookiesPs already includes
+  // buildings AND active buffs like frenzies) plus what the auto-clicker is
+  // currently adding. Each click earns Game.computedMouseCps cookies, and we
+  // click up to clicksPerSecond times a second, so clicks add
+  // computedMouseCps * CPS. If auto-click is off we count 0 from clicks (we
+  // can't know your manual click rate).
+  function computeTrueRate() {
+    let passive = 0;
+    let click = 0;
+    try {
+      passive = Game.cookiesPs || 0;
+      if (settings.autoClick) {
+        const cps = clamp(settings.clicksPerSecond, 1, 50);
+        const perClick =
+          typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 0;
+        click = perClick * cps;
+      }
+    } catch (e) {}
+    return { total: passive + click, click: click, passive: passive };
   }
 
   setInterval(fastLoop, 1000 / 60); // ~60 Hz; tickClick catches up to 50 CPS

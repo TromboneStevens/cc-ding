@@ -18,21 +18,16 @@
       }
       h1 {
         font-size: 15px;
-        margin: 0 0 4px;
+        margin: 0 0 10px;
         display: flex;
         align-items: center;
         gap: 6px;
       }
-      .sub {
-        font-size: 11px;
-        opacity: 0.6;
-        margin: 0 0 12px;
-      }
       fieldset {
         border: 1px solid #52412b;
         border-radius: 8px;
-        margin: 0 0 12px;
-        padding: 8px 12px 12px;
+        margin: 0 0 10px;
+        padding: 6px 12px 10px;
       }
       legend {
         font-weight: 600;
@@ -43,7 +38,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin: 8px 0;
+        margin: 7px 0;
         gap: 8px;
       }
       .row > .lbl {
@@ -51,13 +46,13 @@
         flex: 1;
       }
       .row .val {
-        min-width: 34px;
+        min-width: 38px;
         text-align: right;
         opacity: 0.8;
         font-variant-numeric: tabular-nums;
       }
       input[type="range"] {
-        width: 120px;
+        width: 110px;
       }
       select {
         background: #3a2a18;
@@ -65,13 +60,14 @@
         border: 1px solid #52412b;
         border-radius: 5px;
         padding: 3px 6px;
+        max-width: 160px;
       }
       .master {
         background: #3a2a18;
         border: 1px solid #52412b;
         border-radius: 8px;
         padding: 10px 12px;
-        margin-bottom: 12px;
+        margin-bottom: 10px;
       }
       .master .row {
         margin: 0;
@@ -80,9 +76,7 @@
         font-weight: 700;
         font-size: 14px;
       }
-      /* iOS-style switch. The whole control is a <label> wrapping the real
-         (visually hidden) checkbox, so clicking anywhere on the pill toggles
-         it — the slider span is not separately wired up in JS. */
+      /* iOS-style switch: a <label> wrapping the hidden checkbox. */
       .switch {
         position: relative;
         display: inline-block;
@@ -101,7 +95,7 @@
       }
       .slider {
         position: absolute;
-        pointer-events: none; /* clicks go to the label/checkbox, not here */
+        pointer-events: none;
         inset: 0;
         background: #6b5435;
         border-radius: 22px;
@@ -129,21 +123,56 @@
         cursor: not-allowed;
       }
       .hint {
-        margin: 8px 0 0;
+        margin: 6px 0 0;
+        font-size: 11px;
+        opacity: 0.6;
+      }
+      .note {
+        font-size: 10.5px;
+        opacity: 0.8;
+      }
+      .dimmed {
+        opacity: 0.55;
+      }
+      /* status readout */
+      #statusBox {
+        background: #241810;
+        border: 1px solid #52412b;
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+        font-size: 12px;
+      }
+      #statusBox .big {
+        color: #ffd34d;
+        font-weight: 700;
+      }
+      /* advanced section */
+      details {
+        margin-top: 2px;
+      }
+      summary {
+        cursor: pointer;
+        color: #e7b858;
+        font-weight: 600;
+        font-size: 12px;
+        padding: 4px 0;
+        user-select: none;
+      }
+      details .inner {
+        border-left: 2px solid #52412b;
+        padding-left: 10px;
+        margin: 4px 0 6px;
+      }
+      .sub2 {
         font-size: 11px;
         opacity: 0.65;
-      }
-      /* Visually dim the feature panel when automation is off, as a hint.
-         Note: do NOT set pointer-events:none here — the controls must stay
-         usable so you can configure features before flipping automation on. */
-      .dimmed {
-        opacity: 0.6;
+        margin: 0 0 6px;
       }
     </style>
   </head>
   <body>
     <h1>🍪 CC Auto</h1>
-    <p class="sub">Automation for orteil.dashnet.org/cookieclicker</p>
 
     <div class="master">
       <div class="row">
@@ -155,11 +184,16 @@
       </div>
     </div>
 
+    <div id="statusBox">
+      <div id="statusRate">Enable automation to see live stats.</div>
+      <div id="statusReco" class="note" style="margin-top:4px;"></div>
+    </div>
+
     <div id="features">
       <fieldset>
         <legend>Clicking</legend>
         <div class="row">
-          <span class="lbl">Auto-click big cookie</span>
+          <span class="lbl">Auto-click cookie</span>
           <label class="switch">
             <input type="checkbox" id="autoClick" />
             <span class="slider"></span>
@@ -170,10 +204,6 @@
           <input type="range" id="clicksPerSecond" min="1" max="50" step="1" />
           <span class="val" id="clicksPerSecondVal"></span>
         </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Cookies &amp; lumps</legend>
         <div class="row">
           <span class="lbl">Pop golden cookies</span>
           <label class="switch">
@@ -181,17 +211,23 @@
             <span class="slider"></span>
           </label>
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Auto-buy</legend>
         <div class="row">
-          <span class="lbl">Pop red (wrath) cookies</span>
+          <span class="lbl">Buy best value</span>
           <label class="switch">
-            <input type="checkbox" id="autoWrath" />
+            <input type="checkbox" id="optimizer" />
             <span class="slider"></span>
           </label>
         </div>
         <div class="row">
-          <label class="lbl" for="goldenDelayMs">Pop delay (ms)</label>
-          <input type="range" id="goldenDelayMs" min="0" max="3000" step="100" />
-          <span class="val" id="goldenDelayMsVal"></span>
+          <label class="lbl" for="optimizerAction">Mode</label>
+          <select id="optimizerAction">
+            <option value="recommend">Highlight only</option>
+            <option value="buy">Auto-buy</option>
+          </select>
         </div>
         <div class="row">
           <span class="lbl">Harvest sugar lumps</span>
@@ -203,219 +239,146 @@
       </fieldset>
 
       <fieldset>
-        <legend>Stock market (Bank)</legend>
+        <legend>Minigames</legend>
         <div class="row">
-          <span class="lbl">Auto-trade stocks</span>
+          <span class="lbl">Stock market</span>
           <label class="switch">
             <input type="checkbox" id="autoStock" />
             <span class="slider"></span>
           </label>
         </div>
         <div class="row">
-          <label class="lbl" for="stockBuyBelow">Buy below (% ceiling)</label>
-          <input type="range" id="stockBuyBelow" min="0" max="100" step="5" />
-          <span class="val" id="stockBuyBelowVal"></span>
-        </div>
-        <div class="row">
-          <label class="lbl" for="stockSellAbove">Sell above (% ceiling)</label>
-          <input type="range" id="stockSellAbove" min="0" max="100" step="5" />
-          <span class="val" id="stockSellAboveVal"></span>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Garden (Farm)</legend>
-        <div class="row">
-          <span class="lbl">Auto-farm garden</span>
+          <span class="lbl">Garden</span>
           <label class="switch">
             <input type="checkbox" id="autoGarden" />
             <span class="slider"></span>
           </label>
         </div>
         <div class="row">
-          <label class="lbl" for="gardenMode">Mode</label>
+          <label class="lbl" for="gardenMode">Garden mode</label>
           <select id="gardenMode">
-            <option value="unlock">Unlock all seeds (auto-crossbreed)</option>
-            <option value="goldenclover">Golden clover (boost golden cookies)</option>
-            <option value="bakeberry">Bakeberry (cookie burst on harvest)</option>
+            <option value="unlock">Unlock all seeds</option>
+            <option value="goldenclover">Golden clover</option>
+            <option value="bakeberry">Bakeberry</option>
           </select>
         </div>
         <div class="row">
-          <label class="lbl" for="gardenSoil">Soil</label>
-          <select id="gardenSoil">
-            <option value="auto">Auto (best for the mode)</option>
-            <option value="fertilizer">Fertilizer (fastest ticks)</option>
-            <option value="clay">Clay (most mutations)</option>
-            <option value="woodchips">Wood chips (slow aging)</option>
-            <option value="dirt">Dirt (plain)</option>
-          </select>
-        </div>
-        <p class="hint">
-          <b>Unlock all seeds:</b> reads which seeds you have and your plot size,
-          then crossbreeds through the whole tree until the seed log is 100%.
-          Leave it running; it can take a long time.<br />
-          <b>Golden clover / Bakeberry:</b> keep the plot full of that one crop
-          (must already be unlocked) for its effect.<br />
-          <b>Soil:</b> <i>Auto</i> picks per mode (clay for unlocking, fertilizer
-          for weeds); the bot re-asserts it every few seconds so it won't get
-          stuck on the wrong soil. Pick <i>Fertilizer</i> for the fastest growth.
-        </p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Optimizer (best buys)</legend>
-        <div class="row">
-          <span class="lbl">Rank buildings &amp; upgrades</span>
-          <label class="switch">
-            <input type="checkbox" id="optimizer" />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="row">
-          <label class="lbl" for="optimizerAction">Action</label>
-          <select id="optimizerAction">
-            <option value="recommend">Just recommend</option>
-            <option value="buy">Auto-buy the best</option>
-          </select>
-        </div>
-        <div class="row">
-          <span class="lbl">Look ahead (wait for better buys)</span>
-          <label class="switch">
-            <input type="checkbox" id="optimizerLookahead" />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="row">
-          <label class="lbl" for="optimizerMaxWaitSecs">Max wait for best buy</label>
-          <input
-            type="range"
-            id="optimizerMaxWaitSecs"
-            min="0"
-            max="3600"
-            step="60"
-          />
-          <span class="val" id="optimizerMaxWaitSecsVal"></span>
-        </div>
-        <div class="row">
-          <span class="lbl">Include upgrades</span>
-          <label class="switch">
-            <input type="checkbox" id="optimizerBuyUpgrades" />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="row">
-          <span class="lbl">In-game highlight &amp; panel</span>
-          <label class="switch">
-            <input type="checkbox" id="optimizerOverlay" />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="row">
-          <label class="lbl" for="optimizerReservePct">Keep cookie reserve</label>
-          <input
-            type="range"
-            id="optimizerReservePct"
-            min="0"
-            max="95"
-            step="5"
-          />
-          <span class="val" id="optimizerReservePctVal"></span>
-        </div>
-        <div class="row">
-          <label class="lbl" for="gardenPriority">Garden vs. buildings</label>
-          <select id="gardenPriority">
-            <option value="balanced">Balanced (garden first if cheap)</option>
-            <option value="gardenFirst">Garden first</option>
-            <option value="buildingsFirst">Buildings first</option>
-          </select>
-        </div>
-        <div class="row" id="gardenPriorityThresholdRow">
-          <label class="lbl" for="gardenPriorityThreshold">Garden-first if seed ≤</label>
-          <input
-            type="range"
-            id="gardenPriorityThreshold"
-            min="0"
-            max="600"
-            step="10"
-          />
-          <span class="val" id="gardenPriorityThresholdVal"></span>
-        </div>
-        <p class="hint">
-          When the auto-garden and auto-buyer share your bank: <b>Garden first</b>
-          reserves the garden's next seed cost so buildings wait; <b>Buildings
-          first</b> lets the garden take leftovers; <b>Balanced</b> gives the
-          garden priority only when its seed costs no more than the set number of
-          seconds of your current CpS.
-        </p>
-        <p class="hint" id="optimizerReco">
-          Turn on automation + optimizer to see a pick.
-        </p>
-        <p class="hint" id="ascensionAdvice"></p>
-        <p class="hint">
-          Ranks every purchase by payback time (price &divide; extra CpS). With
-          <b>look ahead</b> on, it saves up for the best-value buy instead of
-          spending on a worse one that happens to be affordable &mdash; up to
-          <b>Max wait</b> seconds of CpS away (0 = wait no matter how far). With
-          <b>in-game highlight</b> on, the best buy gets a glowing outline in the
-          game and a small panel appears bottom-right. A cookie reserve leaves
-          some bank untouched so golden "Lucky" payouts aren't starved. Ascension
-          is advice only &mdash; it never resets your run for you.
-        </p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Godzamok combo</legend>
-        <div class="row">
-          <span class="lbl">Sell &amp; rebuy on click frenzy</span>
+          <span class="lbl">Godzamok combo</span>
           <label class="switch">
             <input type="checkbox" id="godzamok" />
             <span class="slider"></span>
           </label>
         </div>
         <p class="hint" id="godzamokGuardNote" style="display:none;color:#ffb3b3;">
-          ⚠ Requires <b>Auto-click</b> to be on &mdash; selling your buildings
-          only pays off while clicking, so this stays off until you enable the
-          auto-clicker.
-        </p>
-        <div class="row">
-          <label class="lbl" for="godzamokSellPct">Sell % of each building</label>
-          <input type="range" id="godzamokSellPct" min="10" max="90" step="10" />
-          <span class="val" id="godzamokSellPctVal"></span>
-        </div>
-        <div class="row">
-          <span class="lbl">Pause while wrinklers banked</span>
-          <label class="switch">
-            <input type="checkbox" id="godzamokProtectWrinklers" />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="row">
-          <label class="lbl" for="godzamokKeepTop">Keep top building types</label>
-          <input type="range" id="godzamokKeepTop" min="0" max="10" step="1" />
-          <span class="val" id="godzamokKeepTopVal"></span>
-        </div>
-        <p class="hint">
-          Needs <b>Godzamok</b> slotted in your Pantheon. When a <b>Click
-          frenzy</b> or <b>Dragonflight</b> hits, it sells some buildings to
-          stack the Devastation clicking bonus, then buys them back when the
-          combo ends. Requires the auto-clicker to be on.<br />
-          <b>Safeguards:</b> it never sells more than 90%, always keeps at least
-          20% of your economy and one of each building (so your click power,
-          which scales with buildings owned, never collapses), and verifies the
-          sell actually raised click power — undoing it instantly if not.
-          <b>Wrinkler-safe:</b> during the Grandmapocalypse it never sells
-          grandmas (selling your last grandma ends the wrath and destroys all
-          wrinklers), so you keep both the combo and your wrinklers. <b>Pause
-          while wrinklers banked</b> (optional, off) stops the combo entirely
-          instead. <i>Keep top building types</i> spares your priciest buildings.
+          ⚠ Needs Auto-click on.
         </p>
       </fieldset>
-    </div>
 
-    <p class="hint">
-      Settings apply live. This is a cheat-style automation for a single-player
-      idle game.
-    </p>
+      <details>
+        <summary>Advanced</summary>
+        <div class="inner">
+          <p class="sub2">Sensible defaults are set; tweak only if you want to.</p>
+
+          <div class="row">
+            <span class="lbl">Pop red (wrath) cookies</span>
+            <label class="switch">
+              <input type="checkbox" id="autoWrath" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <label class="lbl" for="goldenDelayMs">Golden pop delay (ms)</label>
+            <input type="range" id="goldenDelayMs" min="0" max="3000" step="100" />
+            <span class="val" id="goldenDelayMsVal"></span>
+          </div>
+
+          <div class="row">
+            <span class="lbl">In-game highlight &amp; panel</span>
+            <label class="switch">
+              <input type="checkbox" id="optimizerOverlay" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <span class="lbl">Look ahead (save for best)</span>
+            <label class="switch">
+              <input type="checkbox" id="optimizerLookahead" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <span class="lbl">Include upgrades</span>
+            <label class="switch">
+              <input type="checkbox" id="optimizerBuyUpgrades" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <label class="lbl" for="optimizerMaxWaitSecs">Max wait for best</label>
+            <input type="range" id="optimizerMaxWaitSecs" min="0" max="3600" step="60" />
+            <span class="val" id="optimizerMaxWaitSecsVal"></span>
+          </div>
+          <div class="row">
+            <label class="lbl" for="optimizerReservePct">Cookie reserve</label>
+            <input type="range" id="optimizerReservePct" min="0" max="95" step="5" />
+            <span class="val" id="optimizerReservePctVal"></span>
+          </div>
+
+          <div class="row">
+            <label class="lbl" for="gardenSoil">Garden soil</label>
+            <select id="gardenSoil">
+              <option value="auto">Auto</option>
+              <option value="fertilizer">Fertilizer</option>
+              <option value="clay">Clay</option>
+              <option value="woodchips">Wood chips</option>
+              <option value="dirt">Dirt</option>
+            </select>
+          </div>
+          <div class="row">
+            <label class="lbl" for="gardenPriority">Garden vs. buildings</label>
+            <select id="gardenPriority">
+              <option value="balanced">Balanced</option>
+              <option value="gardenFirst">Garden first</option>
+              <option value="buildingsFirst">Buildings first</option>
+            </select>
+          </div>
+          <div class="row" id="gardenPriorityThresholdRow">
+            <label class="lbl" for="gardenPriorityThreshold">Garden-first if ≤</label>
+            <input type="range" id="gardenPriorityThreshold" min="0" max="600" step="10" />
+            <span class="val" id="gardenPriorityThresholdVal"></span>
+          </div>
+
+          <div class="row">
+            <label class="lbl" for="stockBuyBelow">Stock buy below</label>
+            <input type="range" id="stockBuyBelow" min="0" max="100" step="5" />
+            <span class="val" id="stockBuyBelowVal"></span>
+          </div>
+          <div class="row">
+            <label class="lbl" for="stockSellAbove">Stock sell above</label>
+            <input type="range" id="stockSellAbove" min="0" max="100" step="5" />
+            <span class="val" id="stockSellAboveVal"></span>
+          </div>
+
+          <div class="row">
+            <label class="lbl" for="godzamokSellPct">Godzamok sell %</label>
+            <input type="range" id="godzamokSellPct" min="10" max="90" step="10" />
+            <span class="val" id="godzamokSellPctVal"></span>
+          </div>
+          <div class="row">
+            <label class="lbl" for="godzamokKeepTop">Keep top buildings</label>
+            <input type="range" id="godzamokKeepTop" min="0" max="10" step="1" />
+            <span class="val" id="godzamokKeepTopVal"></span>
+          </div>
+          <div class="row">
+            <span class="lbl">Godzamok: pause on wrinklers</span>
+            <label class="switch">
+              <input type="checkbox" id="godzamokProtectWrinklers" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+      </details>
+    </div>
 
     <script src="popup.js"></script>
   </body>

@@ -153,8 +153,15 @@ but it's a best-value-now engine, not a proof of the globally optimal run.
 ## Settings
 
 Click the extension's toolbar icon. Flip **Automation ON**, then enable the
-features you want. Sliders and toggles apply live via `browser.storage.local`;
-you don't need to reload the game page after changing a setting.
+features you want. The popup keeps a simple main view — one toggle per feature
+plus the few sliders worth touching — and tucks the rest behind an **Advanced**
+section with sensible defaults. Settings apply live via `browser.storage.local`;
+you don't need to reload the game page after changing one.
+
+At the top the popup shows your **true cookies/sec** — your passive CpS
+(including any active frenzies) plus what your auto-clicking is adding — along
+with the current best buy. The same live rate and best-buy pick also appear in
+the in-game overlay panel.
 
 ## Install (temporary, for testing)
 
