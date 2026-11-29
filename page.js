@@ -904,11 +904,17 @@
   }
 
   // Record the latest recommendation so the UI/console can surface it.
+  // lastReco  = the overall best-value buy (gold highlight).
+  // lastSecondary = the best buy we can actually afford right now, shown (blue)
+  //                 only when it differs from lastReco — i.e. the best is still
+  //                 out of range and this is the in-range alternative.
   let lastReco = null;
+  let lastSecondary = null;
 
   function tickOptimizer() {
     if (!settings.optimizer) {
       lastReco = null; // clear any stale pick so the UI/overlay don't show it
+      lastSecondary = null;
       return;
     }
     if (!Game.ObjectsById) return;
@@ -930,6 +936,7 @@
     if (!best) return;
 
     lastReco = best;
+    lastSecondary = null; // recomputed in the lookahead block below if applicable
 
     // Cookie reserve: keep a % of the current bank untouched (useful so golden
     // "Lucky" payouts, which scale with your bank, aren't starved).
@@ -987,12 +994,22 @@
     // too short — a big building like a chancemaker is many minutes away, so it
     // always fell through to buying whatever was affordable. That's the bug.)
     let target = best;
-    if (settings.optimizerLookahead && baseCps > 0) {
-      const affordableBest = list.find(
-        (e) => e.payback < Infinity && e.price <= spendable
-      );
-      const bestAffordable = best.price <= spendable;
+    // The best buy we can afford right now (used for the "in-range" blue
+    // highlight and as the lookahead fallback). Null if we can't afford any
+    // CpS-positive buy yet.
+    const affordableBest = list.find(
+      (e) => e.payback < Infinity && e.price <= spendable
+    );
+    const bestAffordable = best.price <= spendable;
 
+    // Surface the in-range alternative (blue) only when the overall best is NOT
+    // yet affordable and there's a different affordable pick to show.
+    lastSecondary =
+      !bestAffordable && affordableBest && affordableBest.obj !== best.obj
+        ? affordableBest
+        : null;
+
+    if (settings.optimizerLookahead && baseCps > 0) {
       if (!bestAffordable) {
         const maxWait = clamp(settings.optimizerMaxWaitSecs, 0, 1000000);
         const waitSecs = (best.price - Game.cookies) / baseCps;
@@ -1315,17 +1332,27 @@
     const style = document.createElement("style");
     style.id = "ccAutoOverlayStyle";
     style.textContent =
-      // A floating ring we position over the recommended button each frame. It
-      // sits on top of the game and never touches the game's own DOM, so store
-      // rebuilds can't wipe it. pointer-events:none so it never blocks clicks.
+      // Floating rings we position over the recommended buttons each frame. They
+      // sit on top of the game and never touch its DOM, so store rebuilds can't
+      // wipe them. pointer-events:none so they never block clicks.
+      // Gold = overall best buy (what we're saving for). Blue = best in-range
+      // buy right now (shown only when the best is out of range).
       "#" +
-      RING_ID +
+      rings.gold.id +
       "{position:fixed;z-index:1000000;pointer-events:none;box-sizing:border-box;" +
       "border:3px solid #ffd34d;border-radius:5px;" +
       "box-shadow:0 0 14px 4px rgba(255,211,77,0.85),inset 0 0 8px 1px rgba(255,211,77,0.55);" +
       "animation:ccAutoPulse 1.2s ease-in-out infinite;}" +
       "@keyframes ccAutoPulse{0%,100%{box-shadow:0 0 10px 2px rgba(255,211,77,0.55),inset 0 0 6px 1px rgba(255,211,77,0.4);}" +
       "50%{box-shadow:0 0 20px 7px rgba(255,211,77,1),inset 0 0 10px 2px rgba(255,211,77,0.7);}}" +
+      "#" +
+      rings.blue.id +
+      "{position:fixed;z-index:999999;pointer-events:none;box-sizing:border-box;" +
+      "border:3px solid #58b6ff;border-radius:5px;" +
+      "box-shadow:0 0 12px 3px rgba(88,182,255,0.8),inset 0 0 7px 1px rgba(88,182,255,0.5);" +
+      "animation:ccAutoPulseBlue 1.2s ease-in-out infinite;}" +
+      "@keyframes ccAutoPulseBlue{0%,100%{box-shadow:0 0 9px 2px rgba(88,182,255,0.5),inset 0 0 6px 1px rgba(88,182,255,0.4);}" +
+      "50%{box-shadow:0 0 16px 5px rgba(88,182,255,0.95),inset 0 0 9px 2px rgba(88,182,255,0.65);}}" +
       "#" +
       OVERLAY_ID +
       "{position:fixed;left:10px;bottom:10px;z-index:2000000;max-width:260px;" +
@@ -1369,74 +1396,86 @@
     // needed here, the 1s timer covers passive income.
   }
 
-  // The highlight is a separate floating ring that we position OVER the target
-  // element's bounding box every animation frame. We don't put a class on the
-  // game's own element because the game rebuilds the store DOM constantly
-  // (building rows refresh, the upgrade store's innerHTML is rewritten), which
-  // would wipe the class and make the outline blink out. A floating overlay we
-  // own is immune to that.
-  const RING_ID = "ccAutoRing";
-  let ringTargetEl = null; // the element we're tracking (may become detached)
-  let ringRafPending = false;
+  // Highlights are floating rings positioned OVER the target element's bounding
+  // box every animation frame. We don't put a class on the game's own element
+  // because the game rebuilds the store DOM constantly (building rows refresh,
+  // the upgrade store's innerHTML is rewritten), which would wipe the class and
+  // make the outline blink out. A floating overlay we own is immune to that.
+  //
+  // Two rings: "gold" on the overall best buy (what we're saving for), and
+  // "blue" on the best buy we can afford right now (shown only when the best is
+  // out of range). Each ring carries a getter for its live reco, so when the
+  // tracked element is rebuilt we re-resolve it immediately.
+  const rings = {
+    gold: { id: "ccAutoRing", el: null, raf: false, get: () => lastReco },
+    blue: { id: "ccAutoRing2", el: null, raf: false, get: () => lastSecondary },
+  };
 
-  function ensureRing() {
-    let ring = document.getElementById(RING_ID);
-    if (!ring) {
-      ring = document.createElement("div");
-      ring.id = RING_ID;
-      ring.style.display = "none";
-      document.body.appendChild(ring);
-    }
-    return ring;
-  }
-
-  function positionRing() {
-    ringRafPending = false;
-    const ring = document.getElementById(RING_ID);
-    if (!ring) return;
-    let el = ringTargetEl;
-    // If the tracked element was removed from the DOM (the game rebuilt the
-    // store), re-resolve it from the current recommendation right away so the
-    // ring re-attaches to the fresh element instead of blinking out until the
-    // next 1s tick.
-    if (!el || !el.isConnected) {
-      el = recoElement(lastReco);
-      ringTargetEl = el || null;
-    }
-    if (!el || !el.isConnected) {
-      ring.style.display = "none";
-      if (ringTargetEl) scheduleRing(); // keep trying while we expect a target
-      return;
-    }
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) {
-      ring.style.display = "none";
-    } else {
-      ring.style.display = "block";
-      ring.style.left = r.left + "px";
-      ring.style.top = r.top + "px";
-      ring.style.width = r.width + "px";
-      ring.style.height = r.height + "px";
-    }
-    // Keep following as long as we have a target.
-    if (ringTargetEl) scheduleRing();
-  }
-
-  function scheduleRing() {
-    if (ringRafPending) return;
-    ringRafPending = true;
-    requestAnimationFrame(positionRing);
-  }
-
-  function setHilite(el) {
-    ensureRing();
-    ringTargetEl = el || null;
+  function ensureRingEl(ring) {
+    let el = document.getElementById(ring.id);
     if (!el) {
-      const ring = document.getElementById(RING_ID);
-      if (ring) ring.style.display = "none";
+      el = document.createElement("div");
+      el.id = ring.id;
+      el.style.display = "none";
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function positionRing(ring) {
+    ring.raf = false;
+    const box = document.getElementById(ring.id);
+    if (!box) return;
+    let target = ring.el;
+    if (!target || !target.isConnected) {
+      target = recoElement(ring.get());
+      ring.el = target || null;
+    }
+    if (!target || !target.isConnected) {
+      box.style.display = "none";
+      if (ring.el) scheduleRing(ring);
       return;
     }
-    scheduleRing();
+    const r = target.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) {
+      box.style.display = "none";
+    } else {
+      box.style.display = "block";
+      box.style.left = r.left + "px";
+      box.style.top = r.top + "px";
+      box.style.width = r.width + "px";
+      box.style.height = r.height + "px";
+    }
+    if (ring.el) scheduleRing(ring);
+  }
+
+  function scheduleRing(ring) {
+    if (ring.raf) return;
+    ring.raf = true;
+    requestAnimationFrame(() => positionRing(ring));
+  }
+
+  // Point a ring at a DOM element (or hide it if null).
+  function setRing(ring, el) {
+    ensureRingEl(ring);
+    ring.el = el || null;
+    if (!el) {
+      const box = document.getElementById(ring.id);
+      if (box) box.style.display = "none";
+      return;
+    }
+    scheduleRing(ring);
+  }
+
+  // Convenience: set both rings from the current recos.
+  function setHilite(bestEl) {
+    setRing(rings.gold, bestEl);
+    setRing(rings.blue, recoElement(lastSecondary));
+  }
+
+  function hideHilites() {
+    setRing(rings.gold, null);
+    setRing(rings.blue, null);
   }
 
   // Find the DOM element for a recommendation so we can outline it.
@@ -1475,7 +1514,7 @@
   function updateOverlay() {
     if (!settings.optimizer || !settings.optimizerOverlay) {
       // tear down visuals when off
-      setHilite(null);
+      hideHilites();
       const p = document.getElementById(OVERLAY_ID);
       if (p) p.style.display = "none";
       return;
@@ -1518,6 +1557,14 @@
       fmtNum(reco.price) +
       " &middot; pays back in " +
       fmtSecs(reco.payback === Infinity ? null : reco.payback) +
+      // Blue in-range alternative, when the gold best buy is out of reach.
+      (lastSecondary
+        ? "<br><span style='color:#58b6ff'>In range: <b>" +
+          lastSecondary.name +
+          "</b> &middot; " +
+          fmtNum(lastSecondary.price) +
+          "</span>"
+        : "") +
       (asc && asc.gain > 0
         ? "<br><span style='opacity:.8'>Ascend now: +" +
           fmtNum(asc.gain) +
