@@ -35,6 +35,19 @@
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
     optimizerOverlay: true, // highlight the recommended buy in-game + show a panel
+    optimizerMaxWaitSecs: 1800, // save for the best buy if it's <= this many secs
+    //                             of CpS away (0 = wait indefinitely for it)
+
+    // Coordination between the garden and the optimizer (they share one bank).
+    //   "gardenFirst"    - optimizer reserves the garden's next seed cost; the
+    //                      garden always gets first dibs on cookies.
+    //   "buildingsFirst" - optimizer ignores the garden (garden gets leftovers).
+    //   "balanced"       - garden first, UNLESS its seed would cost more than
+    //                      gardenPriorityThreshold seconds of current CpS, in
+    //                      which case the optimizer proceeds (a too-expensive
+    //                      seed shouldn't block cheap, fast-payback buildings).
+    gardenPriority: "balanced",
+    gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
   };
 
   let settings = { ...DEFAULTS };
@@ -381,6 +394,21 @@
 
   function tileUnlocked(farm, x, y) {
     if (x < 0 || x > 5 || y < 0 || y > 5) return false;
+    // Prefer computing from plotLimits + the building level directly, which is
+    // the same data the game uses, rather than trusting a possibly-stale cached
+    // result. plotLimits[level-1] = [xMin, yMin, xMax, yMax] (max exclusive).
+    try {
+      if (farm.plotLimits && farm.parent) {
+        const lvl = Math.max(
+          1,
+          Math.min(farm.plotLimits.length, farm.parent.level || 1)
+        );
+        const lim = farm.plotLimits[lvl - 1];
+        if (lim) {
+          return x >= lim[0] && x < lim[2] && y >= lim[1] && y < lim[3];
+        }
+      }
+    } catch (e) {}
     if (typeof farm.isTileUnlocked === "function") return !!farm.isTileUnlocked(x, y);
     return true; // fallback: assume full plot
   }
@@ -473,8 +501,13 @@
       }
     }
 
-    // Fill plant cells with parents. For a cross, alternate the two parents so
-    // every gap touches both; for self/spawn, use the single parent.
+    // Fill plant cells with parents. For a cross, assign the two parents by
+    // COLUMN parity (parent A on even x, parent B on odd x) rather than by scan
+    // index. On the checkerboard, each empty gap cell's horizontal neighbours
+    // are plant cells in adjacent columns — so with column-based assignment
+    // every gap sits between the two different parents and the mutation can
+    // occur. (The old index-based A,B,A alternation left some gaps touching only
+    // one parent, especially on non-square plots like the level-2 3x2 garden.)
     for (let i = 0; i < plantCells.length; i++) {
       const [x, y] = plantCells[i];
       const existing = plantKey(farm, x, y);
@@ -482,7 +515,7 @@
       if (recipe.type === "spawn") {
         want = null; // weeds spawn on their own; just keep cells empty
       } else if (recipe.type === "cross") {
-        want = parentKeys[i % parentKeys.length];
+        want = parentKeys[x % parentKeys.length];
       } else {
         want = parentKeys[0];
       }
@@ -532,7 +565,51 @@
     });
   }
 
+  // How many cookies the garden wants kept available for its next plant, so the
+  // optimizer can avoid starving it. 0 = the garden needs nothing right now.
+  // Published each garden tick; read by the optimizer.
+  let gardenReserve = 0;
+
+  function seedCost(farm, plantId) {
+    const seed = farm.plantsById && farm.plantsById[plantId];
+    if (!seed) return 0;
+    try {
+      return farm.getCost ? farm.getCost(seed) : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // Is there at least one empty tile the garden would want to plant on?
+  function hasEmptyPlantCell(farm) {
+    let empty = false;
+    eachTile(farm, (x, y) => {
+      if (!empty && farm.plot[y][x][0] === 0) empty = true;
+    });
+    return empty;
+  }
+
+  // Compute what the garden will want to spend next, for the reserve. We reserve
+  // one seed's cost (enough for its next single planting action) rather than a
+  // whole plot, so we don't over-hoard.
+  function computeGardenReserve(farm, mode, target) {
+    if (!hasEmptyPlantCell(farm)) return 0; // nothing to plant => no reserve
+    if (mode === "bakeberry") return seedCost(farm, GARDEN.bakeberry);
+    if (mode === "goldenclover") return seedCost(farm, GARDEN.goldenClover);
+    // unlock mode: reserve the most expensive parent seed we'd plant.
+    if (target) {
+      let max = 0;
+      for (const n of target.recipe.need) {
+        const p = farm.plants[n.key];
+        if (p) max = Math.max(max, seedCost(farm, p.id));
+      }
+      return max;
+    }
+    return 0;
+  }
+
   function tickGarden() {
+    gardenReserve = 0; // reset; recomputed below if the garden is active
     if (!settings.autoGarden) return;
     const farm = getMinigame("Farm");
     if (!farm || !farm.plot || !farm.plants) return;
@@ -540,11 +617,25 @@
       typeof farm.useTool === "function" || typeof farm.clickTile === "function";
     if (!canAct) return;
 
+    if (window.__ccGardenDebug) {
+      const cells = [];
+      eachTile(farm, (x, y) => cells.push(x + "," + y));
+      const lvl = farm.parent ? farm.parent.level : "?";
+      gdbg(
+        "farm level",
+        lvl,
+        "| unlocked tiles (" + cells.length + "):",
+        cells.join("  ")
+      );
+    }
+
     if (settings.gardenMode === "bakeberry") {
+      gardenReserve = computeGardenReserve(farm, "bakeberry", null);
       gardenHarvestAndReplant(farm, GARDEN.bakeberry, SOIL.fertilizer);
       return;
     }
     if (settings.gardenMode === "goldenclover") {
+      gardenReserve = computeGardenReserve(farm, "goldenclover", null);
       gardenHarvestAndReplant(farm, GARDEN.goldenClover, SOIL.clay);
       return;
     }
@@ -556,6 +647,7 @@
       gdbg("all targets unlocked - nothing to breed");
       return;
     }
+    gardenReserve = computeGardenReserve(farm, "unlock", target);
     gdbg(
       "target:",
       target.key,
@@ -735,35 +827,88 @@
     // Cookie reserve: keep a % of the current bank untouched (useful so golden
     // "Lucky" payouts, which scale with your bank, aren't starved).
     const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
-    const spendable = Game.cookies * (1 - reservePct);
+    let spendable = Game.cookies * (1 - reservePct);
+
+    // Garden coordination: if the auto-garden needs cookies for its next seed,
+    // decide whether to hold that amount back so the garden gets first dibs.
+    const gReserve = settings.autoGarden ? gardenReserve : 0;
+    if (gReserve > 0) {
+      const mode = settings.gardenPriority;
+      let hold = false;
+      if (mode === "gardenFirst") {
+        hold = true;
+      } else if (mode === "buildingsFirst") {
+        hold = false;
+      } else {
+        // balanced: hold only if the seed is "cheap enough" — costs no more than
+        // gardenPriorityThreshold seconds of current CpS. Too-expensive seeds
+        // shouldn't block cheap, fast-payback buildings.
+        const thresholdCookies =
+          baseCps > 0
+            ? baseCps * clamp(settings.gardenPriorityThreshold, 0, 100000)
+            : Infinity;
+        hold = gReserve <= thresholdCookies;
+      }
+      if (hold) {
+        spendable = Math.max(0, spendable - gReserve);
+        if (window.__ccOptDebug) {
+          console.log(
+            "[CC Auto opt] holding",
+            Math.round(gReserve),
+            "for garden (" + mode + "); spendable",
+            Math.round(spendable)
+          );
+        }
+      }
+    }
 
     // Lookahead: if a strictly better-value buy is almost affordable, don't
     // spend on a worse one now — wait for it. "Almost" = we could afford the
     // better option within the time its own payback would take to matter; we
-    // approximate with: better option affordable within 15s at current CpS.
+    // Lookahead. `best` is the lowest-payback buy overall. If it isn't
+    // affordable yet, the question is whether to save for it or grab an
+    // affordable-but-worse buy in the meantime.
+    //
+    // Rule: save for `best` whenever it has a better (lower) payback than the
+    // best thing we can afford right now — i.e. don't fritter cookies on a
+    // worse-value buy while a better one is within reach. We only override this
+    // and buy the affordable one if `best` is unreasonably far away (more than
+    // `optimizerMaxWaitSecs` of current CpS), so we never stall indefinitely for
+    // something astronomically expensive.
+    //
+    // (The previous version used a fixed 15s "is it close" window, which was far
+    // too short — a big building like a chancemaker is many minutes away, so it
+    // always fell through to buying whatever was affordable. That's the bug.)
     let target = best;
     if (settings.optimizerLookahead && baseCps > 0) {
-      // find the best-payback item that we cannot yet afford but is close
-      const soon = list.filter(
-        (e) => e.payback < Infinity && e.price > spendable
+      const affordableBest = list.find(
+        (e) => e.payback < Infinity && e.price <= spendable
       );
-      if (soon.length) {
-        const nextBest = soon[0]; // best payback among not-yet-affordable
-        const affordableBest = list.find(
-          (e) => e.payback < Infinity && e.price <= spendable
-        );
-        const waitSecs = (nextBest.price - Game.cookies) / baseCps;
-        // If the not-yet-affordable option has a better payback and is <15s
-        // away, prefer to wait (buy nothing) rather than spend on a worse buy.
-        if (
-          (!affordableBest || nextBest.payback < affordableBest.payback) &&
-          waitSecs <= 15
-        ) {
-          target = null; // hold
+      const bestAffordable = best.price <= spendable;
+
+      if (!bestAffordable) {
+        const maxWait = clamp(settings.optimizerMaxWaitSecs, 0, 1000000);
+        const waitSecs = (best.price - Game.cookies) / baseCps;
+        const worthWaiting =
+          !affordableBest || best.payback < affordableBest.payback;
+
+        if (worthWaiting && (maxWait === 0 || waitSecs <= maxWait)) {
+          target = null; // hold: save up for the better-value buy
+          if (window.__ccOptDebug) {
+            console.log(
+              "[CC Auto opt] saving for",
+              best.name,
+              "(" + Math.round(waitSecs) + "s away, payback " +
+                Math.round(best.payback) + "s); holding"
+            );
+          }
         } else if (affordableBest) {
-          target = affordableBest;
+          target = affordableBest; // best is too far off; take the best we can afford
         }
       }
+    } else if (best.price > spendable) {
+      // lookahead off: just wait until we can afford the single best buy
+      target = null;
     }
 
     if (settings.optimizerAction !== "buy") return; // recommend-only: stop here

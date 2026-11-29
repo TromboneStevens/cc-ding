@@ -269,6 +269,17 @@
           </label>
         </div>
         <div class="row">
+          <label class="lbl" for="optimizerMaxWaitSecs">Max wait for best buy</label>
+          <input
+            type="range"
+            id="optimizerMaxWaitSecs"
+            min="0"
+            max="3600"
+            step="60"
+          />
+          <span class="val" id="optimizerMaxWaitSecsVal"></span>
+        </div>
+        <div class="row">
           <span class="lbl">Include upgrades</span>
           <label class="switch">
             <input type="checkbox" id="optimizerBuyUpgrades" />
@@ -293,12 +304,41 @@
           />
           <span class="val" id="optimizerReservePctVal"></span>
         </div>
+        <div class="row">
+          <label class="lbl" for="gardenPriority">Garden vs. buildings</label>
+          <select id="gardenPriority">
+            <option value="balanced">Balanced (garden first if cheap)</option>
+            <option value="gardenFirst">Garden first</option>
+            <option value="buildingsFirst">Buildings first</option>
+          </select>
+        </div>
+        <div class="row" id="gardenPriorityThresholdRow">
+          <label class="lbl" for="gardenPriorityThreshold">Garden-first if seed ≤</label>
+          <input
+            type="range"
+            id="gardenPriorityThreshold"
+            min="0"
+            max="600"
+            step="10"
+          />
+          <span class="val" id="gardenPriorityThresholdVal"></span>
+        </div>
+        <p class="hint">
+          When the auto-garden and auto-buyer share your bank: <b>Garden first</b>
+          reserves the garden's next seed cost so buildings wait; <b>Buildings
+          first</b> lets the garden take leftovers; <b>Balanced</b> gives the
+          garden priority only when its seed costs no more than the set number of
+          seconds of your current CpS.
+        </p>
         <p class="hint" id="optimizerReco">
           Turn on automation + optimizer to see a pick.
         </p>
         <p class="hint" id="ascensionAdvice"></p>
         <p class="hint">
           Ranks every purchase by payback time (price &divide; extra CpS). With
+          <b>look ahead</b> on, it saves up for the best-value buy instead of
+          spending on a worse one that happens to be affordable &mdash; up to
+          <b>Max wait</b> seconds of CpS away (0 = wait no matter how far). With
           <b>in-game highlight</b> on, the best buy gets a glowing outline in the
           game and a small panel appears bottom-right. A cookie reserve leaves
           some bank untouched so golden "Lucky" payouts aren't starved. Ascension

@@ -43,8 +43,11 @@ has its own toggle so you can mix and match.
   Options:
   - *Action* — "Just recommend" (shows the pick in the popup) or "Auto-buy the
     best".
-  - *Look ahead* — don't spend on a mediocre buy when a strictly better-value
-    one is only seconds away; wait for it instead.
+  - *Look ahead* — save up for the best-value buy instead of spending on a
+    worse-value one that merely happens to be affordable. It waits for the top
+    pick as long as that pick is within *Max wait* seconds of your current CpS
+    (set 0 to wait no matter how far off it is); only if the best buy is farther
+    away than that does it spend on the best currently-affordable option.
   - *Include upgrades* — rank store upgrades alongside buildings.
   - *In-game highlight & panel* — outlines the recommended building or store
     upgrade with a glowing ring right on its button in the game, and shows a
@@ -57,6 +60,19 @@ has its own toggle so you can mix and match.
     auto-pop golden cookies.
   - *Ascension advice* — shows how much prestige ascending now would grant. This
     is advice only; the optimizer never ascends for you (it would reset the run).
+  - *Garden vs. buildings* — the auto-garden and the optimizer share one cookie
+    bank, so this decides who gets priority when the garden needs cookies for a
+    seed:
+    - *Garden first* — the optimizer reserves the garden's next seed cost and
+      waits, so the garden always plants first.
+    - *Buildings first* — the optimizer ignores the garden; the garden spends
+      whatever is left.
+    - *Balanced* (default) — garden first, but only while its seed costs no more
+      than a set number of seconds of your current CpS (the *Garden-first if seed
+      ≤* slider). A seed that's too expensive won't block cheap, fast-payback
+      buildings. This is a transparent time threshold, not a true profit
+      comparison: seed *unlocks* have no clean cookies-per-second value, so the
+      extension doesn't pretend to compute one.
 
 ## How it works
 
