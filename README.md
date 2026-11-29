@@ -56,10 +56,12 @@ has its own toggle so you can mix and match.
   - **Self-checks** — after selling it recomputes your actual click value
     (including the Devastation bonus); if the sell didn't raise it, it undoes
     the sale immediately.
-  - **Wrinkler-safe** — selling buildings does *not* pop wrinklers, so the
-    combo runs happily with wrinklers banked (they pair well). There's an
-    optional *Pause while wrinklers banked* toggle, off by default, if you'd
-    rather it hold off during the Grandmapocalypse.
+  - **Wrinkler-safe** — selling your last grandma ends the Grandmapocalypse,
+    which destroys every wrinkler. So while the Grandmapocalypse is active the
+    combo never sells grandmas, keeping the wrath (and your banked wrinklers)
+    intact while still selling everything else for the Devastation bonus. An
+    optional *Pause while wrinklers banked* toggle (off by default) halts the
+    combo entirely instead, if you prefer.
 - **Optimizer (best buys)** — ranks every available building and upgrade by
   *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
   value. It can either just **recommend** the best buy or **auto-buy** it.

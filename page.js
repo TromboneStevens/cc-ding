@@ -1293,16 +1293,28 @@
     return false;
   }
 
+  // The Grandmapocalypse (and therefore ALL your wrinklers) ends the instant
+  // Game.Objects['Grandma'].amount hits 0 — the game forces Game.elderWrath=0
+  // in UpdateGrandmapocalypse when you have no grandmas. THIS is how the combo
+  // lost wrinklers: selling grandmas away ended the wrath. So whenever the
+  // Grandmapocalypse is active we must not sell grandmas down to zero (we skip
+  // them entirely, which is safest and keeps wrinklers banked).
+  function grandmapocalypseActive() {
+    try {
+      return (Game.elderWrath || 0) > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function godzamokSell() {
-    // OPTIONAL: pause the combo while wrinklers are banked. This is OFF by
-    // default because selling buildings does NOT pop wrinklers (the game's
-    // building.sell touches nothing wrinkler-related), so the wrinkler + sell
-    // combo is perfectly safe to run together. The toggle exists only for
-    // players who'd rather not sell during the Grandmapocalypse for other
-    // reasons.
+    const wrathOn = grandmapocalypseActive();
+
+    // OPTIONAL hard pause while wrinklers are banked (off by default). Even with
+    // this off, we still protect grandmas below so the wrath never ends.
     if (settings.godzamokProtectWrinklers && wrinklersPresent()) {
       if (window.__ccGodzamokDebug)
-        console.log("[CC Auto godzamok] wrinklers present + protect on - skipping");
+        console.log("[CC Auto godzamok] wrinklers present + pause-on - skipping");
       return;
     }
 
@@ -1327,6 +1339,8 @@
       if (i < keepTop) continue; // spare the N most expensive building types
       const b = ranked[i].b;
       if (b.name === "Cursor") continue; // cursors don't add to click `num`; keep them
+      if (wrathOn && b.name === "Grandma") continue; // selling grandmas ends the
+      //   Grandmapocalypse and destroys all wrinklers — never during wrath
       let n = Math.floor(b.amount * pct);
       n = Math.min(n, Math.max(0, b.amount - keepEach)); // leave keepEach behind
       n = Math.min(n, Math.max(0, remaining - minRemain)); // respect the economy floor
