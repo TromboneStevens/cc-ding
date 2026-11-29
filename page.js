@@ -35,6 +35,17 @@
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
     optimizerOverlay: true, // highlight the recommended buy in-game + show a panel
+
+    // Coordination between the garden and the optimizer (they share one bank).
+    //   "gardenFirst"    - optimizer reserves the garden's next seed cost; the
+    //                      garden always gets first dibs on cookies.
+    //   "buildingsFirst" - optimizer ignores the garden (garden gets leftovers).
+    //   "balanced"       - garden first, UNLESS its seed would cost more than
+    //                      gardenPriorityThreshold seconds of current CpS, in
+    //                      which case the optimizer proceeds (a too-expensive
+    //                      seed shouldn't block cheap, fast-payback buildings).
+    gardenPriority: "balanced",
+    gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
   };
 
   let settings = { ...DEFAULTS };
@@ -532,7 +543,51 @@
     });
   }
 
+  // How many cookies the garden wants kept available for its next plant, so the
+  // optimizer can avoid starving it. 0 = the garden needs nothing right now.
+  // Published each garden tick; read by the optimizer.
+  let gardenReserve = 0;
+
+  function seedCost(farm, plantId) {
+    const seed = farm.plantsById && farm.plantsById[plantId];
+    if (!seed) return 0;
+    try {
+      return farm.getCost ? farm.getCost(seed) : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // Is there at least one empty tile the garden would want to plant on?
+  function hasEmptyPlantCell(farm) {
+    let empty = false;
+    eachTile(farm, (x, y) => {
+      if (!empty && farm.plot[y][x][0] === 0) empty = true;
+    });
+    return empty;
+  }
+
+  // Compute what the garden will want to spend next, for the reserve. We reserve
+  // one seed's cost (enough for its next single planting action) rather than a
+  // whole plot, so we don't over-hoard.
+  function computeGardenReserve(farm, mode, target) {
+    if (!hasEmptyPlantCell(farm)) return 0; // nothing to plant => no reserve
+    if (mode === "bakeberry") return seedCost(farm, GARDEN.bakeberry);
+    if (mode === "goldenclover") return seedCost(farm, GARDEN.goldenClover);
+    // unlock mode: reserve the most expensive parent seed we'd plant.
+    if (target) {
+      let max = 0;
+      for (const n of target.recipe.need) {
+        const p = farm.plants[n.key];
+        if (p) max = Math.max(max, seedCost(farm, p.id));
+      }
+      return max;
+    }
+    return 0;
+  }
+
   function tickGarden() {
+    gardenReserve = 0; // reset; recomputed below if the garden is active
     if (!settings.autoGarden) return;
     const farm = getMinigame("Farm");
     if (!farm || !farm.plot || !farm.plants) return;
@@ -541,10 +596,12 @@
     if (!canAct) return;
 
     if (settings.gardenMode === "bakeberry") {
+      gardenReserve = computeGardenReserve(farm, "bakeberry", null);
       gardenHarvestAndReplant(farm, GARDEN.bakeberry, SOIL.fertilizer);
       return;
     }
     if (settings.gardenMode === "goldenclover") {
+      gardenReserve = computeGardenReserve(farm, "goldenclover", null);
       gardenHarvestAndReplant(farm, GARDEN.goldenClover, SOIL.clay);
       return;
     }
@@ -556,6 +613,7 @@
       gdbg("all targets unlocked - nothing to breed");
       return;
     }
+    gardenReserve = computeGardenReserve(farm, "unlock", target);
     gdbg(
       "target:",
       target.key,
@@ -735,7 +793,40 @@
     // Cookie reserve: keep a % of the current bank untouched (useful so golden
     // "Lucky" payouts, which scale with your bank, aren't starved).
     const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
-    const spendable = Game.cookies * (1 - reservePct);
+    let spendable = Game.cookies * (1 - reservePct);
+
+    // Garden coordination: if the auto-garden needs cookies for its next seed,
+    // decide whether to hold that amount back so the garden gets first dibs.
+    const gReserve = settings.autoGarden ? gardenReserve : 0;
+    if (gReserve > 0) {
+      const mode = settings.gardenPriority;
+      let hold = false;
+      if (mode === "gardenFirst") {
+        hold = true;
+      } else if (mode === "buildingsFirst") {
+        hold = false;
+      } else {
+        // balanced: hold only if the seed is "cheap enough" — costs no more than
+        // gardenPriorityThreshold seconds of current CpS. Too-expensive seeds
+        // shouldn't block cheap, fast-payback buildings.
+        const thresholdCookies =
+          baseCps > 0
+            ? baseCps * clamp(settings.gardenPriorityThreshold, 0, 100000)
+            : Infinity;
+        hold = gReserve <= thresholdCookies;
+      }
+      if (hold) {
+        spendable = Math.max(0, spendable - gReserve);
+        if (window.__ccOptDebug) {
+          console.log(
+            "[CC Auto opt] holding",
+            Math.round(gReserve),
+            "for garden (" + mode + "); spendable",
+            Math.round(spendable)
+          );
+        }
+      }
+    }
 
     // Lookahead: if a strictly better-value buy is almost affordable, don't
     // spend on a worse one now — wait for it. "Almost" = we could afford the

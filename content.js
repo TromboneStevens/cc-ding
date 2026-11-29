@@ -37,6 +37,8 @@
     optimizerReservePct: 0,
     optimizerBuyUpgrades: true,
     optimizerOverlay: true,
+    gardenPriority: "balanced", // "gardenFirst" | "buildingsFirst" | "balanced"
+    gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
   };
 
   let settings = { ...DEFAULTS };

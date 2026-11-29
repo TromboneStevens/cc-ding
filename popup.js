@@ -23,6 +23,8 @@ const DEFAULTS = {
   optimizerReservePct: 0,
   optimizerBuyUpgrades: true,
   optimizerOverlay: true,
+  gardenPriority: "balanced",
+  gardenPriorityThreshold: 60,
 };
 
 // Which control type each setting uses.
@@ -45,8 +47,9 @@ const RANGES = [
   "stockBuyBelow",
   "stockSellAbove",
   "optimizerReservePct",
+  "gardenPriorityThreshold",
 ];
-const SELECTS = ["gardenMode", "optimizerAction"];
+const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,6 +59,11 @@ function reflectRangeLabels() {
   $("stockBuyBelowVal").textContent = $("stockBuyBelow").value + "%";
   $("stockSellAboveVal").textContent = $("stockSellAbove").value + "%";
   $("optimizerReservePctVal").textContent = $("optimizerReservePct").value + "%";
+  $("gardenPriorityThresholdVal").textContent =
+    $("gardenPriorityThreshold").value + "s";
+  // The threshold slider only matters in "balanced" mode.
+  const row = $("gardenPriorityThresholdRow");
+  if (row) row.style.display = $("gardenPriority").value === "balanced" ? "" : "none";
 }
 
 // Format a large number compactly (cookies can be enormous).
@@ -153,7 +161,11 @@ function wire() {
     });
   }
   for (const id of SELECTS) {
-    $(id).addEventListener("change", () => save(id, $(id).value));
+    $(id).addEventListener("change", () => {
+      save(id, $(id).value);
+      // gardenPriority controls whether the threshold slider is shown.
+      if (id === "gardenPriority") reflectRangeLabels();
+    });
   }
 }
 
