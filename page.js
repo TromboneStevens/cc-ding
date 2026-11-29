@@ -651,9 +651,11 @@
     const baseCps = recalcCps();
     const out = [];
 
-    // Buildings
+    // Buildings. Game.ObjectsById / Game.UpgradesById are id-keyed collections
+    // (the game iterates them with for..in, not for..of), so we take their
+    // values. Object.values works whether they're arrays or plain objects.
     if (Game.ObjectsById) {
-      for (const b of Game.ObjectsById) {
+      for (const b of Object.values(Game.ObjectsById)) {
         if (!b) continue;
         let price;
         try {
@@ -678,7 +680,7 @@
     // We only consider cookie-affordable upgrades (pool !== 'prestige'/'tech'
     // debug) that the store would show.
     if (settings.optimizerBuyUpgrades && Game.UpgradesById) {
-      for (const u of Game.UpgradesById) {
+      for (const u of Object.values(Game.UpgradesById)) {
         if (!u || u.bought) continue;
         if (!u.unlocked) continue;
         if (u.pool === "prestige" || u.pool === "debug" || u.pool === "toggle") continue;
