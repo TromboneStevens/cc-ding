@@ -1019,14 +1019,31 @@
             : Infinity;
         hold = gReserve <= thresholdCookies;
       }
+      // Only hold for the garden if the garden can actually BUY the seed right
+      // now (its cost fits in the bank). If the seed costs more than you have,
+      // the garden can't plant it this moment anyway, so reserving for it is a
+      // pure deadlock — it would block every building for a seed that won't be
+      // bought. In that case hold nothing and let buildings progress; the garden
+      // plants once the bank naturally reaches the seed price.
+      if (hold && gReserve > Game.cookies) {
+        hold = false;
+        if (window.__ccOptDebug) {
+          console.log(
+            "[CC Auto opt] NOT holding for garden: seed costs " +
+              Math.round(gReserve) + " > bank " + Math.round(Game.cookies) +
+              " (can't afford it yet); letting buildings buy"
+          );
+        }
+      }
       if (hold) {
         gReserveHold = gReserve;
-        spendable = Math.max(0, spendable - gReserve);
+        spendable = Math.max(0, spendable - gReserveHold);
         if (window.__ccOptDebug) {
           console.log(
             "[CC Auto opt] holding",
-            Math.round(gReserve),
-            "for garden (" + mode + "); spendable",
+            Math.round(gReserveHold),
+            "for garden (" + mode + ", seed wants " + Math.round(gReserve) +
+              ", capped at 50% of bank); spendable",
             Math.round(spendable)
           );
         }
