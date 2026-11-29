@@ -36,6 +36,12 @@
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
     optimizerOverlay: true, // highlight the recommended buy in-game + show a panel
+    // Also buy "non-CpS" upgrades the moment they're affordable — the ones that
+    // don't show a direct CpS gain in the ranker but are near-always worth it
+    // (clicking upgrades, golden-cookie upgrades, kittens, etc.). Excludes
+    // consequential ones (research/tech, season switches, toggles) which stay
+    // manual.
+    optimizerBuyFreebies: true,
 
     // Coordination between the garden and the optimizer (they share one bank).
     //   "gardenFirst"    - optimizer reserves the garden's next seed cost; the
@@ -1199,6 +1205,59 @@
     lastTarget = null;
   }
 
+  // Upgrades we must NOT auto-buy even though they're cheap/non-CpS, because
+  // they change the run in ways the player should choose: season switches, and
+  // anything that starts/advances the Grandmapocalypse. (The Grandmapocalypse
+  // research is pool 'tech' and already excluded below, but we name a few
+  // explicitly as belt-and-suspenders.)
+  const FREEBIE_DENY = new Set([
+    "One mind",
+    "Communal brainsweep",
+    "Elder Pact",
+    "Elder Covenant",
+    "Festive biscuit", // Christmas season switch
+    "Ghostly biscuit", // Halloween
+    "Lovesick biscuit", // Valentine's
+    "Fool's biscuit", // Business Day
+    "Bunny biscuit", // Easter
+    "Chocolate egg", // one-time giant cookie gift — let the player time it
+  ]);
+
+  // Buy affordable "freebie" upgrades — ones that don't show a direct CpS gain
+  // in the ranker but are near-always worth owning (clicking upgrades,
+  // golden-cookie upgrades, kittens, cookie flavours, grandma synergies, etc.).
+  // Safe filter: in the store, unlocked, not bought, cookie-priced, NOT in a
+  // consequential pool (prestige/tech/toggle/debug) and not on the denylist.
+  // Buys at most one per call (cheap). Runs even in "recommend" mode? No — only
+  // when auto-buy is on, so it never surprises a recommend-only user.
+  function buyFreebieUpgrades() {
+    if (!settings.optimizerBuyFreebies) return;
+    if (settings.optimizerAction !== "buy") return;
+    if (gzState === "sold") return;
+    if (!Array.isArray(Game.UpgradesInStore)) return;
+    const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
+    const spendable = Game.cookies * (1 - reservePct);
+    for (const u of Game.UpgradesInStore) {
+      if (!u || u.bought) continue;
+      if (u.pool === "prestige" || u.pool === "tech" || u.pool === "toggle" || u.pool === "debug") continue;
+      if (u.priceLumps > 0) continue;
+      if (FREEBIE_DENY.has(u.name)) continue;
+      let price;
+      try {
+        price = u.getPrice();
+      } catch (e) {
+        continue;
+      }
+      if (!(price > 0) || price > spendable) continue;
+      try {
+        if (typeof u.buy === "function") u.buy();
+        else if (typeof u.click === "function") u.click();
+        if (window.__ccOptDebug) console.log("[CC Auto buy] freebie upgrade: " + u.name + " @" + Math.round(price));
+      } catch (e) {}
+      return; // one per call; next tick gets the next
+    }
+  }
+
   // Read-only ascension advice. Prestige math (from the game):
   //   chipsOwned = (cookiesReset / 1e12) ^ (1/3)
   //   chips if ascending now = floor(((cookiesReset + cookiesEarned)/1e12)^(1/3))
@@ -1267,6 +1326,7 @@
     { k: "optimizerOverlay", t: "toggle", label: "In-game highlight", adv: true },
     { k: "optimizerLookahead", t: "toggle", label: "Look ahead (save for best)", adv: true },
     { k: "optimizerBuyUpgrades", t: "toggle", label: "Include upgrades", adv: true },
+    { k: "optimizerBuyFreebies", t: "toggle", label: "Buy non-CpS upgrades too", adv: true },
     { k: "optimizerAchievements", t: "toggle", label: "Value building achievements", adv: true },
 
     { k: "optimizerReservePct", t: "range", label: "Cookie reserve", r: [0, 95, 5, "%"], adv: true },
@@ -2055,6 +2115,9 @@
   function buyLoop() {
     if (!settings.masterEnabled || !settings.optimizer || !gameReady()) return;
     if (settings.optimizerAction !== "buy") return;
+    // Grab any affordable freebie (non-CpS) upgrades first — they're near-always
+    // worth it and cheap, independent of the ranked building/upgrade target.
+    buyFreebieUpgrades();
     if (lastTarget) {
       buyTargetIfAffordable();
       return;

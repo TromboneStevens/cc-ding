@@ -87,6 +87,13 @@ has its own toggle so you can mix and match.
     won't do is waste the bank on zero-CpS filler when nothing good is
     affordable — in that case it banks toward the gold pick instead.
   - *Include upgrades* — rank store upgrades alongside buildings.
+  - *Buy non-CpS upgrades too* — also buys upgrades that don't show a direct CpS
+    gain (so the payback ranker ignores them) but are near-always worth owning:
+    clicking upgrades, golden-cookie upgrades, kittens, cookie flavours, grandma
+    synergies, etc. It grabs them as soon as they're affordable. It deliberately
+    skips consequential ones — research/tech (which includes the
+    Grandmapocalypse path), season switches, and toggle switches — so those stay
+    a manual choice.
   - *Value building achievements* — when scoring a building, if buying the next
     one would unlock an "own N of this building" achievement, the extra CpS that
     achievement grants (through the milk/Kitten multipliers) is folded into the
