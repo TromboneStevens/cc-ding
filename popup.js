@@ -103,39 +103,41 @@ function fmtTime(secs) {
   return (secs / 86400).toFixed(1) + "d";
 }
 
-// Render the optimizer's latest recommendation + ascension advice.
+// Render the live-stats box: true cookies/sec, the best-buy pick, and (compact)
+// ascension advice.
 function renderStatus(status) {
-  const recoEl = $("optimizerReco");
-  const ascEl = $("ascensionAdvice");
+  const rateEl = $("statusRate");
+  const recoEl = $("statusReco");
   if (!status) {
-    recoEl.textContent = "Turn on automation + optimizer to see a pick.";
-    ascEl.textContent = "";
+    rateEl.textContent = "Enable automation to see live stats.";
+    recoEl.textContent = "";
     return;
   }
+
+  // True cookies/sec = passive CpS (with buffs) + what your clicking adds.
+  if (typeof status.trueRate === "number") {
+    rateEl.innerHTML =
+      '<span class="big">' + fmt(status.trueRate) + "</span> cookies/sec" +
+      (status.clickRate
+        ? ' <span class="note">(' + fmt(status.clickRate) + "/s from clicks)</span>"
+        : "");
+  } else {
+    rateEl.textContent = "Live stats unavailable.";
+  }
+
+  let line = "";
   if (status.reco) {
     const r = status.reco;
-    recoEl.innerHTML =
-      "Best buy: <b>" +
-      r.name +
-      "</b> (" +
-      r.kind +
-      ")<br>cost " +
-      fmt(r.price) +
-      " &middot; pays back in " +
-      fmtTime(r.payback);
-  } else {
-    recoEl.textContent = "No recommendation yet.";
+    line =
+      "Best buy: <b>" + r.name + "</b> — " + fmt(r.price) +
+      " (pays back " + fmtTime(r.payback) + ")";
   }
   if (status.ascension && status.ascension.gain > 0) {
-    ascEl.innerHTML =
-      "Ascending now would grant <b>+" +
-      fmt(status.ascension.gain) +
-      "</b> prestige (+" +
-      fmt(status.ascension.gain) +
-      "% permanent CpS).";
-  } else {
-    ascEl.textContent = "Ascending now gives no prestige yet.";
+    line +=
+      (line ? "<br>" : "") +
+      "Ascend now: +" + fmt(status.ascension.gain) + " prestige";
   }
+  recoEl.innerHTML = line;
 }
 
 function reflectMasterState() {
