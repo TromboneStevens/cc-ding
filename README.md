@@ -46,10 +46,12 @@ has its own toggle so you can mix and match.
   - *Look ahead* — don't spend on a mediocre buy when a strictly better-value
     one is only seconds away; wait for it instead.
   - *Include upgrades* — rank store upgrades alongside buildings.
-  - *In-game highlight & panel* — outlines the recommended building/upgrade with
-    a glowing border right in the game, and shows a small panel (bottom-right)
-    with the current pick, its payback time, and the ascension tip. On by
-    default; this works even if the popup's text readout doesn't update.
+  - *In-game highlight & panel* — outlines the recommended building or store
+    upgrade with a glowing ring right on its button in the game, and shows a
+    small panel (bottom-right) with the current pick, its payback time, and the
+    ascension tip. On by default. The highlight updates **instantly when you buy
+    something**, so in recommend mode you can just keep clicking the highlighted
+    item and follow the guide without waiting for a refresh.
   - *Cookie reserve* — keep a % of your bank untouched, so golden "Lucky"
     payouts (which scale with your bank) aren't starved. Recommended if you also
     auto-pop golden cookies.
