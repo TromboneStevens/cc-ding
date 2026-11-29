@@ -1051,6 +1051,256 @@
     }
   }
 
+  // ------------------------------------------------------- in-game settings UI
+  // A tab button pinned to the left edge of the game that opens a settings
+  // panel. The panel is built in the page from a schema, reads the live
+  // `settings`, and writes changes back via setSetting() (-> content script ->
+  // storage). This is the same control set as the toolbar popup, now on-page.
+  const PANEL_ID = "ccAutoPanel";
+  const TAB_ID = "ccAutoTab";
+  let panelInited = false;
+
+  // Control schema. type: "toggle" | "range" | "select".
+  // range: [min,max,step,suffix]; select: [[value,label],...]. adv:true tucks
+  // it under the Advanced section.
+  const UI = [
+    { section: "Clicking" },
+    { k: "autoClick", t: "toggle", label: "Auto-click cookie" },
+    { k: "clicksPerSecond", t: "range", label: "Clicks / sec", r: [1, 50, 1, ""] },
+    { k: "autoGolden", t: "toggle", label: "Pop golden cookies" },
+
+    { section: "Auto-buy" },
+    { k: "optimizer", t: "toggle", label: "Buy best value" },
+    {
+      k: "optimizerAction",
+      t: "select",
+      label: "Mode",
+      o: [["recommend", "Highlight only"], ["buy", "Auto-buy"]],
+    },
+    { k: "autoLump", t: "toggle", label: "Harvest sugar lumps" },
+
+    { section: "Minigames" },
+    { k: "autoStock", t: "toggle", label: "Stock market" },
+    { k: "autoGarden", t: "toggle", label: "Garden" },
+    {
+      k: "gardenMode",
+      t: "select",
+      label: "Garden mode",
+      o: [
+        ["unlock", "Unlock all seeds"],
+        ["goldenclover", "Golden clover"],
+        ["bakeberry", "Bakeberry"],
+      ],
+    },
+    { k: "godzamok", t: "toggle", label: "Godzamok combo" },
+    { k: "grimoire", t: "toggle", label: "Grimoire combo" },
+
+    { section: "Advanced", adv: true },
+    { k: "autoWrath", t: "toggle", label: "Pop red (wrath) cookies", adv: true },
+    { k: "goldenDelayMs", t: "range", label: "Golden pop delay", r: [0, 3000, 100, "ms"], adv: true },
+    { k: "optimizerOverlay", t: "toggle", label: "In-game highlight", adv: true },
+    { k: "optimizerLookahead", t: "toggle", label: "Look ahead (save for best)", adv: true },
+    { k: "optimizerBuyUpgrades", t: "toggle", label: "Include upgrades", adv: true },
+    { k: "optimizerAchievements", t: "toggle", label: "Value building achievements", adv: true },
+    { k: "optimizerMaxWaitSecs", t: "range", label: "Max wait for best", r: [0, 3600, 60, "s"], adv: true },
+    { k: "optimizerReservePct", t: "range", label: "Cookie reserve", r: [0, 95, 5, "%"], adv: true },
+    {
+      k: "gardenSoil",
+      t: "select",
+      label: "Garden soil",
+      o: [
+        ["auto", "Auto"], ["fertilizer", "Fertilizer"], ["clay", "Clay"],
+        ["woodchips", "Wood chips"], ["dirt", "Dirt"],
+      ],
+      adv: true,
+    },
+    {
+      k: "gardenPriority",
+      t: "select",
+      label: "Garden vs. buildings",
+      o: [["balanced", "Balanced"], ["gardenFirst", "Garden first"], ["buildingsFirst", "Buildings first"]],
+      adv: true,
+    },
+    { k: "gardenPriorityThreshold", t: "range", label: "Garden-first if ≤", r: [0, 600, 10, "s"], adv: true },
+    { k: "stockBuyBelow", t: "range", label: "Stock buy below", r: [0, 100, 5, "%"], adv: true },
+    { k: "stockSellAbove", t: "range", label: "Stock sell above", r: [0, 100, 5, "%"], adv: true },
+    { k: "godzamokSellPct", t: "range", label: "Godzamok sell %", r: [10, 90, 10, "%"], adv: true },
+    { k: "godzamokKeepTop", t: "range", label: "Keep top buildings", r: [0, 10, 1, ""], adv: true },
+    { k: "godzamokProtectWrinklers", t: "toggle", label: "Godzamok: pause on wrinklers", adv: true },
+    { k: "grimoireRequireBuff", t: "toggle", label: "Grimoire: only during a boost", adv: true },
+  ];
+
+  function panelCss() {
+    return (
+      "#" + TAB_ID + "{position:fixed;left:0;top:45%;z-index:2000001;cursor:pointer;" +
+      "background:#d9a441;color:#2b1d10;font:700 12px system-ui,sans-serif;" +
+      "padding:10px 6px;border-radius:0 8px 8px 0;writing-mode:vertical-rl;" +
+      "text-orientation:mixed;box-shadow:2px 2px 8px rgba(0,0,0,0.5);user-select:none;}" +
+      "#" + TAB_ID + ":hover{background:#e7b858;}" +
+      "#" + PANEL_ID + "{position:fixed;left:0;top:0;bottom:0;width:270px;z-index:2000002;" +
+      "background:#2b1d10;color:#f4e3c6;font:13px/1.4 system-ui,sans-serif;" +
+      "border-right:1px solid #d9a441;box-shadow:3px 0 14px rgba(0,0,0,0.6);" +
+      "overflow-y:auto;transform:translateX(-100%);transition:transform 0.2s;padding:12px 14px;}" +
+      "#" + PANEL_ID + ".open{transform:translateX(0);}" +
+      "#" + PANEL_ID + " h2{font-size:15px;margin:0 0 10px;color:#e7b858;}" +
+      "#" + PANEL_ID + " .ccSec{font-weight:700;color:#e7b858;margin:12px 0 4px;font-size:12px;" +
+      "border-top:1px solid #52412b;padding-top:8px;}" +
+      "#" + PANEL_ID + " .ccRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;}" +
+      "#" + PANEL_ID + " .ccRow label{flex:1;user-select:none;}" +
+      "#" + PANEL_ID + " .ccVal{min-width:40px;text-align:right;opacity:0.8;font-variant-numeric:tabular-nums;}" +
+      "#" + PANEL_ID + " input[type=range]{width:100px;}" +
+      "#" + PANEL_ID + " select{background:#3a2a18;color:#f4e3c6;border:1px solid #52412b;border-radius:5px;padding:2px 5px;max-width:150px;}" +
+      "#" + PANEL_ID + " .ccMaster{background:#3a2a18;border:1px solid #52412b;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-weight:700;}" +
+      "#" + PANEL_ID + " .ccClose{position:absolute;right:10px;top:10px;cursor:pointer;opacity:0.7;font-size:16px;}" +
+      "#" + PANEL_ID + " .ccAdv{color:#e7b858;cursor:pointer;margin-top:10px;user-select:none;font-weight:600;}" +
+      "#" + PANEL_ID + " .ccCheck{width:38px;height:20px;}"
+    );
+  }
+
+  // Build one control row; returns the DOM element and registers listeners.
+  function buildRow(item) {
+    const row = document.createElement("div");
+    row.className = "ccRow";
+    row.dataset.key = item.k;
+    const label = document.createElement("label");
+    label.textContent = item.label;
+    row.appendChild(label);
+
+    if (item.t === "toggle") {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.className = "ccCheck";
+      input.checked = !!settings[item.k];
+      input.addEventListener("change", () => setSetting(item.k, input.checked));
+      row.appendChild(input);
+    } else if (item.t === "range") {
+      const [min, max, step, suffix] = item.r;
+      const input = document.createElement("input");
+      input.type = "range";
+      input.min = min; input.max = max; input.step = step;
+      input.value = Number(settings[item.k]);
+      const val = document.createElement("span");
+      val.className = "ccVal";
+      const fmtVal = () =>
+        (val.textContent =
+          suffix === "s" && Number(input.value) === 0
+            ? "∞"
+            : input.value + suffix);
+      fmtVal();
+      input.addEventListener("input", () => {
+        fmtVal();
+        setSetting(item.k, Number(input.value));
+      });
+      row.appendChild(input);
+      row.appendChild(val);
+    } else if (item.t === "select") {
+      const sel = document.createElement("select");
+      for (const [v, lbl] of item.o) {
+        const opt = document.createElement("option");
+        opt.value = v; opt.textContent = lbl;
+        sel.appendChild(opt);
+      }
+      sel.value = settings[item.k];
+      sel.addEventListener("change", () => setSetting(item.k, sel.value));
+      row.appendChild(sel);
+    }
+    return row;
+  }
+
+  function initPanel() {
+    if (panelInited) return;
+    panelInited = true;
+
+    const style = document.createElement("style");
+    style.id = "ccAutoPanelStyle";
+    style.textContent = panelCss();
+    document.head.appendChild(style);
+
+    // Left-edge tab
+    const tab = document.createElement("div");
+    tab.id = TAB_ID;
+    tab.textContent = "🍪 CC Auto";
+    document.body.appendChild(tab);
+
+    // Panel
+    const panel = document.createElement("div");
+    panel.id = PANEL_ID;
+    panel.innerHTML = '<div class="ccClose">✕</div><h2>🍪 CC Auto</h2>';
+
+    // Master toggle
+    const master = document.createElement("div");
+    master.className = "ccMaster ccRow";
+    const mLabel = document.createElement("label");
+    mLabel.textContent = "Automation ON";
+    const mInput = document.createElement("input");
+    mInput.type = "checkbox";
+    mInput.className = "ccCheck";
+    mInput.dataset.key = "masterEnabled";
+    mInput.checked = !!settings.masterEnabled;
+    mInput.addEventListener("change", () => setSetting("masterEnabled", mInput.checked));
+    master.appendChild(mLabel);
+    master.appendChild(mInput);
+    panel.appendChild(master);
+
+    // Build rows; Advanced rows go into a hidden container toggled by a header.
+    let advWrap = null;
+    for (const item of UI) {
+      if (item.section) {
+        const h = document.createElement("div");
+        h.className = "ccSec";
+        h.textContent = item.section;
+        if (item.adv) {
+          h.className = "ccAdv";
+          h.textContent = "▸ Advanced";
+          advWrap = document.createElement("div");
+          advWrap.style.display = "none";
+          h.addEventListener("click", () => {
+            const open = advWrap.style.display === "none";
+            advWrap.style.display = open ? "" : "none";
+            h.textContent = (open ? "▾" : "▸") + " Advanced";
+          });
+          panel.appendChild(h);
+          panel.appendChild(advWrap);
+        } else {
+          panel.appendChild(h);
+        }
+        continue;
+      }
+      const row = buildRow(item);
+      if (item.adv && advWrap) advWrap.appendChild(row);
+      else panel.appendChild(row);
+    }
+
+    document.body.appendChild(panel);
+
+    tab.addEventListener("click", () => panel.classList.toggle("open"));
+    panel.querySelector(".ccClose").addEventListener("click", () =>
+      panel.classList.remove("open")
+    );
+  }
+
+  // Re-sync the panel's controls to the current settings (after an external
+  // change). We only update values, not rebuild, to avoid losing focus.
+  function refreshPanelControls() {
+    const panel = document.getElementById(PANEL_ID);
+    if (!panel) return;
+    panel.querySelectorAll("[data-key]").forEach((el) => {
+      const k = el.dataset.key;
+      if (!(k in settings)) return;
+      if (el.type === "checkbox") el.checked = !!settings[k];
+    });
+    panel.querySelectorAll(".ccRow").forEach((row) => {
+      const k = row.dataset.key;
+      if (!k || !(k in settings)) return;
+      const range = row.querySelector("input[type=range]");
+      const sel = row.querySelector("select");
+      const chk = row.querySelector("input[type=checkbox]");
+      if (range) range.value = Number(settings[k]);
+      if (sel) sel.value = settings[k];
+      if (chk) chk.checked = !!settings[k];
+    });
+  }
+
   // ----------------------------------------------------- optimizer overlay
   // In-game visuals: a glowing outline on the recommended building/upgrade and
   // a small floating panel. This reads lastReco directly in the page, so it
@@ -1078,7 +1328,7 @@
       "50%{box-shadow:0 0 20px 7px rgba(255,211,77,1),inset 0 0 10px 2px rgba(255,211,77,0.7);}}" +
       "#" +
       OVERLAY_ID +
-      "{position:fixed;right:10px;bottom:10px;z-index:2000000;max-width:260px;" +
+      "{position:fixed;left:10px;bottom:10px;z-index:2000000;max-width:260px;" +
       "font:12px/1.4 system-ui,sans-serif;background:rgba(32,22,12,0.92);" +
       "color:#f4e3c6;border:1px solid #d9a441;border-radius:8px;padding:8px 10px;" +
       "box-shadow:0 2px 10px rgba(0,0,0,0.5);pointer-events:none;}" +
@@ -1646,6 +1896,12 @@
     return { total: passive + click, click: click, passive: passive };
   }
 
+  // Build the in-game tab/panel once the page body exists. Runs regardless of
+  // the master toggle so you can turn automation on from the panel itself.
+  function uiLoop() {
+    if (document.body) initPanel();
+  }
+
   setInterval(fastLoop, 1000 / 60); // ~60 Hz; tickClick catches up to 50 CPS
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
@@ -1653,6 +1909,8 @@
   setInterval(optimizerLoop, 1000); // re-rank + act once a second
   setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows
   setInterval(grimoireLoop, 1000); // cast FtHoF when conditions line up
+  setInterval(uiLoop, 1000); // ensure the in-game panel exists
+  uiLoop(); // try immediately too
 
   // ------------------------------------------------------------- messaging
   window.addEventListener("message", (event) => {
@@ -1661,8 +1919,21 @@
     if (!data || data.source !== "cc-auto-content") return;
     if (data.type === "CC_AUTO_SETTINGS" && data.settings) {
       settings = { ...DEFAULTS, ...data.settings };
+      refreshPanelControls(); // keep the in-game panel in sync
     }
   });
+
+  // Persist a setting changed from the in-game panel: send it to the content
+  // script, which writes storage.local and echoes the full settings back.
+  // Update our local copy immediately so the UI feels instant.
+  function setSetting(key, value) {
+    if (!(key in DEFAULTS)) return;
+    settings[key] = value;
+    window.postMessage(
+      { source: "cc-auto-page", type: "CC_AUTO_SET", key: key, value: value },
+      "*"
+    );
+  }
 
   // Tell the content script we're alive and ready for settings.
   function announce() {
