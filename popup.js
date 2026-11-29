@@ -31,6 +31,8 @@ const DEFAULTS = {
   godzamokSellPct: 50,
   godzamokKeepTop: 0,
   godzamokProtectWrinklers: false,
+  grimoire: false,
+  grimoireRequireBuff: true,
 };
 
 // Which control type each setting uses.
@@ -48,6 +50,8 @@ const CHECKBOXES = [
   "optimizerOverlay",
   "godzamok",
   "godzamokProtectWrinklers",
+  "grimoire",
+  "grimoireRequireBuff",
 ];
 const RANGES = [
   "clicksPerSecond",
