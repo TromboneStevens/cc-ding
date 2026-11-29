@@ -92,10 +92,14 @@ has its own toggle so you can mix and match.
     achievements happen passively as you play and aren't buy decisions.
   - *In-game highlight & panel* — outlines the recommended building or store
     upgrade with a glowing ring right on its button in the game, and shows a
-    small panel (bottom-right) with the current pick, its payback time, and the
+    small panel (bottom-left) with the current pick, its payback time, and the
     ascension tip. On by default. The highlight updates **instantly when you buy
     something**, so in recommend mode you can just keep clicking the highlighted
     item and follow the guide without waiting for a refresh.
+    - **Gold ring** = the overall best-value buy (what it's saving up for).
+    - **Blue ring** = the best buy you can afford *right now*, shown only when
+      the gold pick is still out of range — so while you save for the big one,
+      the blue ring tells you the in-range alternative to grab in the meantime.
   - *Cookie reserve* — keep a % of your bank untouched, so golden "Lucky"
     payouts (which scale with your bank) aren't starved. Recommended if you also
     auto-pop golden cookies.
