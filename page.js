@@ -941,6 +941,11 @@
   //                 out of range and this is the in-range alternative.
   let lastReco = null;
   let lastSecondary = null;
+  // The purchase the optimizer settled on last re-rank, plus how many cookies
+  // to keep in reserve, so the fast execute loop can buy it the moment it's
+  // affordable without re-ranking. null target = holding/saving.
+  let lastTarget = null;
+  let lastReserveAmount = 0;
 
   function tickOptimizer() {
     if (!settings.optimizer) {
@@ -977,6 +982,7 @@
     // Garden coordination: if the auto-garden needs cookies for its next seed,
     // decide whether to hold that amount back so the garden gets first dibs.
     const gReserve = settings.autoGarden ? gardenReserve : 0;
+    let gReserveHold = 0; // absolute cookies actually held for the garden
     if (gReserve > 0) {
       const mode = settings.gardenPriority;
       let hold = false;
@@ -995,6 +1001,7 @@
         hold = gReserve <= thresholdCookies;
       }
       if (hold) {
+        gReserveHold = gReserve;
         spendable = Math.max(0, spendable - gReserve);
         if (window.__ccOptDebug) {
           console.log(
@@ -1066,19 +1073,61 @@
       target = null;
     }
 
+    // Remember the chosen target + the garden hold so the fast execute loop can
+    // buy it the instant it's affordable, without waiting for the next
+    // (expensive) re-rank. null target = we're holding/saving.
+    lastTarget = target;
+    lastReserveAmount = gReserveHold; // absolute cookies held for the garden
+
     if (settings.optimizerAction !== "buy") return; // recommend-only: stop here
+    buyTargetIfAffordable();
+  }
 
-    if (!target) return; // lookahead says wait
-    if (target.price > spendable) return; // can't afford within reserve
-
+  // Buy the current target if we can afford it within the reserve. Called both
+  // at the end of a re-rank and by the fast execute loop between re-ranks, so a
+  // purchase happens as soon as the cookies are there (not up to a second
+  // later). Cheap: no ranking, just an affordability check + buy.
+  function buyTargetIfAffordable() {
+    if (settings.optimizerAction !== "buy") return;
+    if (gzState === "sold") return; // don't fight a Godzamok combo
+    const target = lastTarget;
+    if (!target || !target.obj) return;
+    // Spendable = bank minus the % reserve (recomputed live as the bank grows)
+    // minus the garden hold snapshot from the last re-rank.
+    const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
+    const spendable = Game.cookies * (1 - reservePct) - (lastReserveAmount || 0);
+    let price;
+    try {
+      price = target.obj.getPrice();
+    } catch (e) {
+      return;
+    }
+    if (!(price > 0) || price > spendable) return;
+    let bought = false;
     try {
       if (target.kind === "building") {
         target.obj.buy(1);
-      } else if (target.kind === "upgrade") {
-        // buy() respects cost and runs the upgrade's real buyFunction.
-        if (typeof target.obj.buy === "function") target.obj.buy();
+        bought = true;
+      } else if (typeof target.obj.buy === "function") {
+        target.obj.buy();
+        bought = true;
       }
     } catch (e) {}
+    // This target is spent; clear it and re-rank immediately so the next pick is
+    // ready right away (rather than waiting for the 1s loop). This keeps rapid
+    // consecutive purchases snappy — the expensive ranking still only runs on
+    // demand, not every 100ms.
+    lastTarget = null;
+    if (bought) {
+      // Re-rank on the next task (not synchronously) so the next target is ready
+      // almost immediately for rapid consecutive buys, without deep recursion.
+      setTimeout(() => {
+        if (settings.masterEnabled && settings.optimizer && gameReady()) {
+          guard(tickOptimizer);
+          updateOverlay();
+        }
+      }, 0);
+    }
   }
 
   // Read-only ascension advice. Prestige math (from the game):
@@ -1926,6 +1975,14 @@
     tickGrimoire();
   }
 
+  // Fast execute loop: buys the already-chosen target the instant it's
+  // affordable, so purchases don't wait up to a second for the next re-rank.
+  // Cheap — it only does an affordability check, never re-ranks.
+  function buyLoop() {
+    if (!settings.masterEnabled || !settings.optimizer || !gameReady()) return;
+    buyTargetIfAffordable();
+  }
+
   function optimizerLoop() {
     if (!settings.masterEnabled || !gameReady()) {
       updateOverlay(); // still tear the overlay down if we're disabled
@@ -1993,7 +2050,8 @@
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
-  setInterval(optimizerLoop, 1000); // re-rank + act once a second
+  setInterval(optimizerLoop, 1000); // re-rank (expensive) once a second
+  setInterval(buyLoop, 100); // buy the chosen target the instant it's affordable
   setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows
   setInterval(grimoireLoop, 1000); // cast FtHoF when conditions line up
   setInterval(uiLoop, 1000); // ensure the in-game panel exists
