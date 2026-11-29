@@ -26,6 +26,7 @@
     stockSellAbove: 85,
     autoGarden: false,
     gardenMode: "goldenclover",
+    gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
 
     // Optimizer: ranks every building + upgrade by payback time (price divided
     // by the extra CpS it grants) and acts on the best value.
@@ -48,6 +49,13 @@
     //                      seed shouldn't block cheap, fast-payback buildings).
     gardenPriority: "balanced",
     gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
+
+    // Godzamok combo: when a click buff (Click frenzy / Dragonflight) is active
+    // and Godzamok is slotted, sell buildings to stack the Devastation click
+    // bonus, then rebuy them when the combo ends.
+    godzamok: false,
+    godzamokSellPct: 100, // % of each building to sell during the combo
+    godzamokKeepTop: 0, // leave this many of your most expensive building TYPES unsold
   };
 
   let settings = { ...DEFAULTS };
@@ -385,11 +393,20 @@
   }
 
   function changeSoil(farm, soilId) {
-    if (farm.soil === soilId) return;
+    if (farm.soil === soilId) return; // already using it (so we respect manual choice too)
     // Soil can only change on a cooldown; clicking the button is a no-op if
     // it's not ready yet, which is fine.
     const el = document.getElementById("gardenSoil-" + soilId);
     if (el) guard(() => el.click());
+  }
+
+  // Resolve which soil to use: the user's explicit choice from settings, or the
+  // mode's default ("auto") passed in. Named soils map to their ids.
+  function resolveSoil(defaultSoilId) {
+    const choice = settings.gardenSoil;
+    if (!choice || choice === "auto") return defaultSoilId;
+    if (choice in SOIL) return SOIL[choice];
+    return defaultSoilId;
   }
 
   function tileUnlocked(farm, x, y) {
@@ -631,12 +648,12 @@
 
     if (settings.gardenMode === "bakeberry") {
       gardenReserve = computeGardenReserve(farm, "bakeberry", null);
-      gardenHarvestAndReplant(farm, GARDEN.bakeberry, SOIL.fertilizer);
+      gardenHarvestAndReplant(farm, GARDEN.bakeberry, resolveSoil(SOIL.fertilizer));
       return;
     }
     if (settings.gardenMode === "goldenclover") {
       gardenReserve = computeGardenReserve(farm, "goldenclover", null);
-      gardenHarvestAndReplant(farm, GARDEN.goldenClover, SOIL.clay);
+      gardenHarvestAndReplant(farm, GARDEN.goldenClover, resolveSoil(SOIL.clay));
       return;
     }
 
@@ -656,9 +673,11 @@
       "soil:",
       farm.soil
     );
-    // Soil choice: weeds (meddleweed) spawn from empty fertilizer soil, so use
-    // fertilizer for spawn recipes; clay maximizes mutation chance for the rest.
-    changeSoil(farm, target.recipe.type === "spawn" ? SOIL.fertilizer : SOIL.clay);
+    // Soil choice: weeds (meddleweed) spawn from empty fertilizer soil, so
+    // default to fertilizer for spawn recipes and clay (max mutation) otherwise.
+    // The user's gardenSoil setting overrides this when it isn't "auto".
+    const defaultSoil = target.recipe.type === "spawn" ? SOIL.fertilizer : SOIL.clay;
+    changeSoil(farm, resolveSoil(defaultSoil));
     // First bank any mature target mutations / clear mature junk, then (re)lay
     // out the parents for the current target.
     harvestTargets(farm, target);
@@ -809,6 +828,10 @@
   function tickOptimizer() {
     if (!settings.optimizer) return;
     if (!Game.ObjectsById) return;
+    // Stand down while a Godzamok combo is in progress: the optimizer must not
+    // rebuy the buildings Godzamok just sold (that would waste cookies and kill
+    // the Devastation click bonus). godzamokRebuy handles buying them back.
+    if (gzState === "sold") return;
 
     const { baseCps, list } = rankPurchases();
     if (!list.length) return;
@@ -1159,6 +1182,122 @@
         : "");
   }
 
+  // ----------------------------------------------------------------- godzamok
+  // Godzamok ("ruin" god) combo: selling buildings grants the Devastation buff,
+  // which multiplies CLICKING power (+rate% per building sold; rate is 0.01 on
+  // the diamond slot, 0.005 ruby, 0.0025 jade). Devastation lasts 10s. So during
+  // a click buff (Click frenzy x777 / Dragonflight x1111) you sell buildings,
+  // click like crazy for the overlap, then buy the buildings back.
+  //
+  // "How many to sell for max profit": each building sold adds flat click power
+  // with no cap, so more is always more bonus — the limit is just what you're
+  // willing to rebuy. We sell a configurable % of each building (optionally
+  // sparing your most expensive building types), in ONE batch per combo so the
+  // Devastation stack jumps to 1 + (total sold)*rate immediately, then rebuy the
+  // exact amounts when the combo ends.
+  //
+  // Only worth it while you're actually clicking, so this pairs with the
+  // auto-clicker (or your own manual clicking during the frenzy).
+  let gzState = "idle"; // "idle" -> "sold" -> (combo ends) -> rebuy -> "idle"
+  let gzSold = null; // { buildingName: amountSold } to rebuy later
+
+  function godzamokActive() {
+    try {
+      return !!(settings.godzamok && Game.hasGod && Game.hasGod("ruin"));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clickBuffActive() {
+    try {
+      return !!(Game.hasBuff("Click frenzy") || Game.hasBuff("Dragonflight"));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function tickGodzamok() {
+    if (!godzamokActive()) {
+      // If disabled mid-combo, make sure we still rebuy what we sold.
+      if (gzState === "sold") godzamokRebuy();
+      return;
+    }
+
+    const inCombo = clickBuffActive();
+
+    if (gzState === "idle" && inCombo) {
+      // Start of a combo: sell buildings to stack Devastation.
+      godzamokSell();
+    } else if (gzState === "sold" && !inCombo && !Game.hasBuff("Devastation")) {
+      // Combo over (click buff gone and Devastation faded): rebuy.
+      godzamokRebuy();
+    }
+  }
+
+  // Order building TYPES by current price so we can optionally spare the
+  // most expensive ones (keepTop).
+  function buildingsByPrice() {
+    const list = [];
+    for (const b of Object.values(Game.ObjectsById || {})) {
+      if (b && b.amount > 0) {
+        let price = 0;
+        try {
+          price = b.getPrice();
+        } catch (e) {}
+        list.push({ b, price });
+      }
+    }
+    list.sort((a, z) => z.price - a.price); // most expensive first
+    return list;
+  }
+
+  function godzamokSell() {
+    const pct = clamp(settings.godzamokSellPct, 1, 100) / 100;
+    const keepTop = Math.max(0, settings.godzamokKeepTop | 0);
+    const ranked = buildingsByPrice();
+    gzSold = {};
+    let totalSold = 0;
+    for (let i = 0; i < ranked.length; i++) {
+      if (i < keepTop) continue; // spare the N most expensive building types
+      const b = ranked[i].b;
+      const n = Math.floor(b.amount * pct);
+      if (n <= 0) continue;
+      try {
+        b.sell(n); // triggers / stacks the Devastation buff
+        gzSold[b.name] = (gzSold[b.name] || 0) + n;
+        totalSold += n;
+      } catch (e) {}
+    }
+    if (totalSold > 0) {
+      gzState = "sold";
+      if (window.__ccGodzamokDebug) {
+        console.log("[CC Auto godzamok] sold", totalSold, "buildings for Devastation", gzSold);
+      }
+    } else {
+      gzSold = null;
+    }
+  }
+
+  function godzamokRebuy() {
+    if (gzSold) {
+      // Buy back exactly what we sold, cheapest types first (reverse of sell
+      // order doesn't matter for cost; buy each building's own count).
+      for (const name in gzSold) {
+        const b = Game.Objects && Game.Objects[name];
+        if (!b) continue;
+        try {
+          b.buy(gzSold[name]);
+        } catch (e) {}
+      }
+      if (window.__ccGodzamokDebug) {
+        console.log("[CC Auto godzamok] rebought", gzSold);
+      }
+    }
+    gzSold = null;
+    gzState = "idle";
+  }
+
   // ------------------------------------------------------------------ helpers
   function clamp(v, lo, hi) {
     v = Number(v);
@@ -1188,6 +1327,14 @@
   function gardenLoop() {
     if (!settings.masterEnabled || !gameReady()) return;
     tickGarden();
+  }
+
+  function godzamokLoop() {
+    if (!gameReady()) return;
+    // Run even when master is off only to finish a pending rebuy; otherwise gate
+    // on master so it doesn't act while automation is disabled.
+    if (!settings.masterEnabled && gzState !== "sold") return;
+    tickGodzamok();
   }
 
   function optimizerLoop() {
@@ -1224,6 +1371,7 @@
   setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
   setInterval(optimizerLoop, 1000); // re-rank + act once a second
+  setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows
 
   // ------------------------------------------------------------- messaging
   window.addEventListener("message", (event) => {

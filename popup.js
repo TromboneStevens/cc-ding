@@ -17,6 +17,7 @@ const DEFAULTS = {
   stockSellAbove: 85,
   autoGarden: false,
   gardenMode: "goldenclover",
+  gardenSoil: "auto",
   optimizer: false,
   optimizerAction: "recommend",
   optimizerLookahead: true,
@@ -26,6 +27,9 @@ const DEFAULTS = {
   optimizerMaxWaitSecs: 1800,
   gardenPriority: "balanced",
   gardenPriorityThreshold: 60,
+  godzamok: false,
+  godzamokSellPct: 100,
+  godzamokKeepTop: 0,
 };
 
 // Which control type each setting uses.
@@ -41,6 +45,7 @@ const CHECKBOXES = [
   "optimizerLookahead",
   "optimizerBuyUpgrades",
   "optimizerOverlay",
+  "godzamok",
 ];
 const RANGES = [
   "clicksPerSecond",
@@ -50,8 +55,10 @@ const RANGES = [
   "optimizerReservePct",
   "optimizerMaxWaitSecs",
   "gardenPriorityThreshold",
+  "godzamokSellPct",
+  "godzamokKeepTop",
 ];
-const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority"];
+const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority", "gardenSoil"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -66,6 +73,8 @@ function reflectRangeLabels() {
     mw === 0 ? "∞" : mw < 60 ? mw + "s" : Math.round(mw / 60) + "m";
   $("gardenPriorityThresholdVal").textContent =
     $("gardenPriorityThreshold").value + "s";
+  $("godzamokSellPctVal").textContent = $("godzamokSellPct").value + "%";
+  $("godzamokKeepTopVal").textContent = $("godzamokKeepTop").value;
   // The threshold slider only matters in "balanced" mode.
   const row = $("gardenPriorityThresholdRow");
   if (row) row.style.display = $("gardenPriority").value === "balanced" ? "" : "none";

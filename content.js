@@ -30,6 +30,7 @@
 
     autoGarden: false,
     gardenMode: "goldenclover", // "goldenclover" | "bakeberry" | "unlock"
+    gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
 
     optimizer: false,
     optimizerAction: "recommend", // "recommend" | "buy"
@@ -40,6 +41,9 @@
     optimizerMaxWaitSecs: 1800,
     gardenPriority: "balanced", // "gardenFirst" | "buildingsFirst" | "balanced"
     gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
+    godzamok: false,
+    godzamokSellPct: 100,
+    godzamokKeepTop: 0,
   };
 
   let settings = { ...DEFAULTS };

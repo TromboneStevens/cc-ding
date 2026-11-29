@@ -37,6 +37,17 @@ has its own toggle so you can mix and match.
     cookie boost.
   - *Harvest matured only* — leaves the plot alone except to harvest matured,
     already-unlocked crops (useful while hunting mutations manually).
+  - *Soil* — a separate setting. *Auto* picks per mode (clay for unlocking,
+    fertilizer for weed spawns) and re-asserts the choice every garden tick so
+    it can't get stuck on the wrong soil; or force *Fertilizer* (fastest
+    growth), *Clay* (most mutations), *Wood chips* (slow aging), or *Dirt*.
+- **Godzamok combo** — for the Godzamok ("ruin") Pantheon deity. When a **Click
+  frenzy** or **Dragonflight** buff is active, it sells buildings to stack the
+  Devastation clicking bonus (each building sold adds flat click power, so more
+  sold = bigger bonus), then buys them back when the combo ends. Configure the
+  sell % per building and how many of your most expensive building *types* to
+  spare. Only pays off while you're clicking, so run it alongside the
+  auto-clicker (or click manually during the frenzy).
 - **Optimizer (best buys)** — ranks every available building and upgrade by
   *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
   value. It can either just **recommend** the best buy or **auto-buy** it.

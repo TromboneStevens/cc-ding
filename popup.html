@@ -236,12 +236,25 @@
             <option value="bakeberry">Bakeberry (cookie burst on harvest)</option>
           </select>
         </div>
+        <div class="row">
+          <label class="lbl" for="gardenSoil">Soil</label>
+          <select id="gardenSoil">
+            <option value="auto">Auto (best for the mode)</option>
+            <option value="fertilizer">Fertilizer (fastest ticks)</option>
+            <option value="clay">Clay (most mutations)</option>
+            <option value="woodchips">Wood chips (slow aging)</option>
+            <option value="dirt">Dirt (plain)</option>
+          </select>
+        </div>
         <p class="hint">
           <b>Unlock all seeds:</b> reads which seeds you have and your plot size,
-          then crossbreeds through the whole tree on clay soil until the seed log
-          is 100%. Leave it running; it can take a long time.<br />
+          then crossbreeds through the whole tree until the seed log is 100%.
+          Leave it running; it can take a long time.<br />
           <b>Golden clover / Bakeberry:</b> keep the plot full of that one crop
-          (must already be unlocked) for its effect.
+          (must already be unlocked) for its effect.<br />
+          <b>Soil:</b> <i>Auto</i> picks per mode (clay for unlocking, fertilizer
+          for weeds); the bot re-asserts it every few seconds so it won't get
+          stuck on the wrong soil. Pick <i>Fertilizer</i> for the fastest growth.
         </p>
       </fieldset>
 
@@ -343,6 +356,36 @@
           game and a small panel appears bottom-right. A cookie reserve leaves
           some bank untouched so golden "Lucky" payouts aren't starved. Ascension
           is advice only &mdash; it never resets your run for you.
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Godzamok combo</legend>
+        <div class="row">
+          <span class="lbl">Sell &amp; rebuy on click frenzy</span>
+          <label class="switch">
+            <input type="checkbox" id="godzamok" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <label class="lbl" for="godzamokSellPct">Sell % of each building</label>
+          <input type="range" id="godzamokSellPct" min="10" max="100" step="10" />
+          <span class="val" id="godzamokSellPctVal"></span>
+        </div>
+        <div class="row">
+          <label class="lbl" for="godzamokKeepTop">Keep top building types</label>
+          <input type="range" id="godzamokKeepTop" min="0" max="10" step="1" />
+          <span class="val" id="godzamokKeepTopVal"></span>
+        </div>
+        <p class="hint">
+          Needs <b>Godzamok</b> slotted in your Pantheon. When a <b>Click
+          frenzy</b> or <b>Dragonflight</b> hits, it sells buildings to stack the
+          Devastation clicking bonus (more sold = bigger bonus), then buys them
+          back when the combo ends. Only pays off while you're clicking, so run
+          it with the auto-clicker (or click manually during the frenzy). <i>Keep
+          top building types</i> spares your most expensive buildings from the
+          sell-off if you'd rather not churn them.
         </p>
       </fieldset>
     </div>
