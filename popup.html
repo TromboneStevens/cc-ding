@@ -333,6 +333,19 @@
             </label>
           </div>
           <div class="row">
+            <span class="lbl">Buy non-CpS upgrades too</span>
+            <label class="switch">
+              <input type="checkbox" id="optimizerBuyFreebies" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <p class="note" style="opacity:.6;">
+            Also grabs upgrades with no direct CpS gain the moment they're
+            affordable — clicking, golden-cookie, kitten, cookie-flavour, grandma
+            upgrades. Skips research/tech, season switches and toggles (those
+            stay manual, since they change your run).
+          </p>
+          <div class="row">
             <label class="lbl" for="optimizerReservePct">Cookie reserve</label>
             <input type="range" id="optimizerReservePct" min="0" max="95" step="5" />
             <span class="val" id="optimizerReservePctVal"></span>
