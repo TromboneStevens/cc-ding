@@ -28,8 +28,11 @@ has its own toggle so you can mix and match.
     currently have unlocked and your plot size, picks the next plant whose
     parents are all unlocked, lays those parents out in a checkerboard (leaving
     gaps for mutations to land), harvests mature mutations to bank the unlock,
-    and keeps the board clean. It works through the whole dependency tree on
-    clay soil until the seed log is 100%. Mutations are random, so this can take
+    and keeps the board clean. Parent plants are left growing (they drive the
+    mutations) but are harvested-and-replanted just before they would wither, so
+    they never die of old age and break the layout. It works through the whole
+    dependency tree on clay soil until the seed log is 100%. Mutations are
+    random, so this can take
     a long time; just leave it running.
   - *Golden clover* — keeps the plot full of golden clover on clay soil to raise
     golden-cookie frequency.
