@@ -44,12 +44,20 @@ has its own toggle so you can mix and match.
 - **Godzamok combo** — for the Godzamok ("ruin") Pantheon deity. When a **Click
   frenzy** or **Dragonflight** buff is active, it sells buildings to stack the
   Devastation clicking bonus (each building sold adds flat click power, so more
-  sold = bigger bonus), then buys them back when the combo ends. Configure the
-  sell % per building and how many of your most expensive building *types* to
-  spare. **Safeguard:** it will not sell anything unless the auto-clicker is on
-  (selling your economy with no clicking is just a loss) — the toggle is
-  disabled in the popup when auto-click is off, and the page script enforces the
-  same rule, so the combo can't fire by accident.
+  sold = bigger bonus, up to a point), then buys them back when the combo ends.
+  Configure the sell % per building and how many of your most expensive building
+  *types* to spare. Several safeguards keep it from wrecking your run:
+  - **Requires auto-click** — it won't sell anything unless the clicker is on
+    (selling your economy with no clicking is pure loss). Enforced in both the
+    popup and the page script, so it can't fire by accident.
+  - **Keeps your economy** — never sells more than 90%, always leaves at least
+    20% of your buildings and one of each type. Click power scales with how many
+    buildings you own, so this stops clicks from collapsing to nothing.
+  - **Self-checks** — after selling it recomputes your actual click value
+    (including the Devastation bonus); if the sell didn't raise it, it undoes
+    the sale immediately.
+  - **Protects wrinklers** — by default it skips the whole combo while wrinklers
+    are banked, so they're never lost.
 - **Optimizer (best buys)** — ranks every available building and upgrade by
   *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
   value. It can either just **recommend** the best buy or **auto-buy** it.

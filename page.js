@@ -54,8 +54,9 @@
     // and Godzamok is slotted, sell buildings to stack the Devastation click
     // bonus, then rebuy them when the combo ends.
     godzamok: false,
-    godzamokSellPct: 100, // % of each building to sell during the combo
+    godzamokSellPct: 50, // % of each building to sell during the combo (max 90)
     godzamokKeepTop: 0, // leave this many of your most expensive building TYPES unsold
+    godzamokProtectWrinklers: true, // skip the combo while wrinklers are banked
   };
 
   let settings = { ...DEFAULTS };
@@ -1268,30 +1269,95 @@
     return list;
   }
 
+  // Total count of non-cursor buildings — this is the `num` that drives click
+  // power through the Thousand Fingers upgrade line (see Game.mouseCps). If this
+  // collapses to ~0, clicks become worthless, so the combo must never sell so
+  // much that this drops too far.
+  function nonCursorBuildingCount() {
+    let n = 0;
+    for (const b of Object.values(Game.ObjectsById || {})) {
+      if (b && b.name !== "Cursor") n += b.amount || 0;
+    }
+    return n;
+  }
+
+  function wrinklersPresent() {
+    try {
+      if (!Game.wrinklers) return false;
+      for (const w of Game.wrinklers) {
+        if (w && w.phase > 0) return true; // a wrinkler actually attached/sucking
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function godzamokSell() {
-    const pct = clamp(settings.godzamokSellPct, 1, 100) / 100;
+    // SAFETY 1: don't touch the combo while wrinklers are banked. Selling during
+    // the combo was observed to lose wrinklers (which hold a big cookie bank and
+    // give nothing for clicks), so we simply skip until they're popped.
+    if (settings.godzamokProtectWrinklers && wrinklersPresent()) {
+      if (window.__ccGodzamokDebug)
+        console.log("[CC Auto godzamok] wrinklers present - skipping combo");
+      return;
+    }
+
+    const pct = clamp(settings.godzamokSellPct, 1, 90) / 100; // never 100%
     const keepTop = Math.max(0, settings.godzamokKeepTop | 0);
+
+    // SAFETY 2: keep click power alive. Click value scales with the number of
+    // non-cursor buildings, so we require a floor of buildings to REMAIN after
+    // selling. Never sell the last `keepEach` of any building, and never let the
+    // total non-cursor count drop below `minRemain`.
+    const keepEach = 1; // always leave at least 1 of each building type
+    const totalNonCursor = nonCursorBuildingCount();
+    const minRemain = Math.ceil(totalNonCursor * 0.2); // keep >=20% of the economy
+
     const ranked = buildingsByPrice();
+    const baseMouse = typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 0;
+
     gzSold = {};
     let totalSold = 0;
+    let remaining = totalNonCursor;
     for (let i = 0; i < ranked.length; i++) {
       if (i < keepTop) continue; // spare the N most expensive building types
       const b = ranked[i].b;
-      const n = Math.floor(b.amount * pct);
+      if (b.name === "Cursor") continue; // cursors don't add to click `num`; keep them
+      let n = Math.floor(b.amount * pct);
+      n = Math.min(n, Math.max(0, b.amount - keepEach)); // leave keepEach behind
+      n = Math.min(n, Math.max(0, remaining - minRemain)); // respect the economy floor
       if (n <= 0) continue;
       try {
         b.sell(n); // triggers / stacks the Devastation buff
         gzSold[b.name] = (gzSold[b.name] || 0) + n;
         totalSold += n;
+        remaining -= n;
       } catch (e) {}
     }
-    if (totalSold > 0) {
-      gzState = "sold";
-      if (window.__ccGodzamokDebug) {
-        console.log("[CC Auto godzamok] sold", totalSold, "buildings for Devastation", gzSold);
-      }
-    } else {
+
+    if (totalSold <= 0) {
       gzSold = null;
+      return;
+    }
+
+    // SAFETY 3: verify the sell actually HELPED clicking. Devastation is now
+    // active; recompute click value. If selling somehow left click power lower
+    // than before (e.g. we sold too much of a small economy), undo immediately.
+    recalcCps();
+    const afterMouse = typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 0;
+    if (afterMouse < baseMouse) {
+      if (window.__ccGodzamokDebug)
+        console.log("[CC Auto godzamok] click power dropped (" + Math.round(baseMouse) +
+          " -> " + Math.round(afterMouse) + "); rebuying, combo aborted");
+      godzamokRebuy();
+      return;
+    }
+
+    gzState = "sold";
+    if (window.__ccGodzamokDebug) {
+      console.log(
+        "[CC Auto godzamok] sold", totalSold, "buildings; click power",
+        Math.round(baseMouse), "->", Math.round(afterMouse), gzSold
+      );
     }
   }
 

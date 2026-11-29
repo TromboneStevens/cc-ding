@@ -379,8 +379,15 @@
         </p>
         <div class="row">
           <label class="lbl" for="godzamokSellPct">Sell % of each building</label>
-          <input type="range" id="godzamokSellPct" min="10" max="100" step="10" />
+          <input type="range" id="godzamokSellPct" min="10" max="90" step="10" />
           <span class="val" id="godzamokSellPctVal"></span>
+        </div>
+        <div class="row">
+          <span class="lbl">Protect banked wrinklers</span>
+          <label class="switch">
+            <input type="checkbox" id="godzamokProtectWrinklers" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
           <label class="lbl" for="godzamokKeepTop">Keep top building types</label>
@@ -389,12 +396,16 @@
         </div>
         <p class="hint">
           Needs <b>Godzamok</b> slotted in your Pantheon. When a <b>Click
-          frenzy</b> or <b>Dragonflight</b> hits, it sells buildings to stack the
-          Devastation clicking bonus (more sold = bigger bonus), then buys them
-          back when the combo ends. Only pays off while you're clicking, so run
-          it with the auto-clicker (or click manually during the frenzy). <i>Keep
-          top building types</i> spares your most expensive buildings from the
-          sell-off if you'd rather not churn them.
+          frenzy</b> or <b>Dragonflight</b> hits, it sells some buildings to
+          stack the Devastation clicking bonus, then buys them back when the
+          combo ends. Requires the auto-clicker to be on.<br />
+          <b>Safeguards:</b> it never sells more than 90%, always keeps at least
+          20% of your economy and one of each building (so your click power,
+          which scales with buildings owned, never collapses), and verifies the
+          sell actually raised click power — undoing it instantly if not.
+          <b>Protect banked wrinklers</b> skips the combo entirely while
+          wrinklers are attached, so they're never lost. <i>Keep top building
+          types</i> spares your most expensive buildings from the sell-off.
         </p>
       </fieldset>
     </div>

@@ -28,8 +28,9 @@ const DEFAULTS = {
   gardenPriority: "balanced",
   gardenPriorityThreshold: 60,
   godzamok: false,
-  godzamokSellPct: 100,
+  godzamokSellPct: 50,
   godzamokKeepTop: 0,
+  godzamokProtectWrinklers: true,
 };
 
 // Which control type each setting uses.
@@ -46,6 +47,7 @@ const CHECKBOXES = [
   "optimizerBuyUpgrades",
   "optimizerOverlay",
   "godzamok",
+  "godzamokProtectWrinklers",
 ];
 const RANGES = [
   "clicksPerSecond",
