@@ -575,8 +575,24 @@
     }
   }
 
-  // Harvest any mature plant of the target species (maturing a mutation is what
-  // actually unlocks it) and clear mature weeds/junk that aren't parents.
+  // A non-immortal plant dies of old age at age 100, advancing ~ageTick +
+  // ageTickR*rand per garden tick. Treat it as "about to wither" when it's
+  // within ~2 ticks of death, so we can harvest-and-replant it before it dies.
+  function nearWither(p, tile) {
+    if (!p || p.immortal) return false;
+    const perTick = (p.ageTick || 0) + (p.ageTickR || 0);
+    const margin = Math.max(5, perTick * 2);
+    return tile[1] >= 100 - margin;
+  }
+
+  // Harvest plants that should be cleared:
+  //   - the matured TARGET mutation (harvesting is what banks the unlock),
+  //   - stray mature weeds/junk that aren't parents,
+  //   - PARENTS that are about to wither — we harvest them a touch early so
+  //     layoutRecipe (which runs right after) replants a fresh young one. This
+  //     stops parents from dying of old age and leaving the breeding layout
+  //     broken (previously the bot let them wither and only replanted after
+  //     death, which wasted the plant and briefly stalled the layout).
   function harvestTargets(farm, target) {
     const parentKeys = target ? target.recipe.need.map((n) => n.key) : [];
     eachTile(farm, (x, y) => {
@@ -584,11 +600,16 @@
       if (!key) return;
       const p = farm.plants[key];
       const tile = farm.plot[y][x];
+      const isParent = parentKeys.indexOf(key) !== -1;
       const mature = tile[1] >= p.mature;
-      if (!mature) return;
-      if (target && key === target.key) {
+
+      if (target && key === target.key && mature) {
         harvestTile(farm, x, y); // mature mutation -> harvest to bank the unlock
-      } else if (target && parentKeys.indexOf(key) === -1 && !p.immortal) {
+      } else if (target && isParent) {
+        // keep parents growing for mutations, but harvest just before they'd
+        // wither so a fresh one can be replanted in their place
+        if (nearWither(p, tile)) harvestTile(farm, x, y);
+      } else if (target && !isParent && mature && !p.immortal) {
         // a stray mature mutation/weed that isn't our target or a parent
         harvestTile(farm, x, y);
       }
