@@ -17,6 +17,11 @@ const DEFAULTS = {
   stockSellAbove: 85,
   autoGarden: false,
   gardenMode: "goldenclover",
+  optimizer: false,
+  optimizerAction: "recommend",
+  optimizerLookahead: true,
+  optimizerReservePct: 0,
+  optimizerBuyUpgrades: true,
 };
 
 // Which control type each setting uses.
@@ -28,14 +33,18 @@ const CHECKBOXES = [
   "autoLump",
   "autoStock",
   "autoGarden",
+  "optimizer",
+  "optimizerLookahead",
+  "optimizerBuyUpgrades",
 ];
 const RANGES = [
   "clicksPerSecond",
   "goldenDelayMs",
   "stockBuyBelow",
   "stockSellAbove",
+  "optimizerReservePct",
 ];
-const SELECTS = ["gardenMode"];
+const SELECTS = ["gardenMode", "optimizerAction"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,6 +53,63 @@ function reflectRangeLabels() {
   $("goldenDelayMsVal").textContent = $("goldenDelayMs").value;
   $("stockBuyBelowVal").textContent = $("stockBuyBelow").value + "%";
   $("stockSellAboveVal").textContent = $("stockSellAbove").value + "%";
+  $("optimizerReservePctVal").textContent = $("optimizerReservePct").value + "%";
+}
+
+// Format a large number compactly (cookies can be enormous).
+function fmt(n) {
+  if (n === null || n === undefined || !isFinite(n)) return "?";
+  const units = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc"];
+  let u = 0;
+  let v = Number(n);
+  while (Math.abs(v) >= 1000 && u < units.length - 1) {
+    v /= 1000;
+    u++;
+  }
+  return (u === 0 ? Math.round(v) : v.toFixed(2)) + units[u];
+}
+
+function fmtTime(secs) {
+  if (secs === null || secs === undefined) return "no CpS gain";
+  if (secs < 60) return Math.round(secs) + "s";
+  if (secs < 3600) return Math.round(secs / 60) + "m";
+  if (secs < 86400) return (secs / 3600).toFixed(1) + "h";
+  return (secs / 86400).toFixed(1) + "d";
+}
+
+// Render the optimizer's latest recommendation + ascension advice.
+function renderStatus(status) {
+  const recoEl = $("optimizerReco");
+  const ascEl = $("ascensionAdvice");
+  if (!status) {
+    recoEl.textContent = "Turn on automation + optimizer to see a pick.";
+    ascEl.textContent = "";
+    return;
+  }
+  if (status.reco) {
+    const r = status.reco;
+    recoEl.innerHTML =
+      "Best buy: <b>" +
+      r.name +
+      "</b> (" +
+      r.kind +
+      ")<br>cost " +
+      fmt(r.price) +
+      " &middot; pays back in " +
+      fmtTime(r.payback);
+  } else {
+    recoEl.textContent = "No recommendation yet.";
+  }
+  if (status.ascension && status.ascension.gain > 0) {
+    ascEl.innerHTML =
+      "Ascending now would grant <b>+" +
+      fmt(status.ascension.gain) +
+      "</b> prestige (+" +
+      fmt(status.ascension.gain) +
+      "% permanent CpS).";
+  } else {
+    ascEl.textContent = "Ascending now gives no prestige yet.";
+  }
 }
 
 function reflectMasterState() {
@@ -89,7 +155,20 @@ function wire() {
   }
 }
 
+// Poll the optimizer status (the page writes it to storage ~once a second)
+// while the popup is open, so the recommendation stays fresh.
+async function refreshStatus() {
+  try {
+    const { _optimizerStatus } = await ext.storage.local.get("_optimizerStatus");
+    renderStatus(_optimizerStatus || null);
+  } catch (e) {
+    renderStatus(null);
+  }
+}
+
 // Attach listeners first so the controls always respond, even if loading the
 // saved values happens to fail. Then populate the controls from storage.
 wire();
 load();
+refreshStatus();
+setInterval(refreshStatus, 1000);
