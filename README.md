@@ -222,10 +222,13 @@ need to package and sign it through [addons.mozilla.org](https://addons.mozilla.
   and bakeberry modes also need those seeds already unlocked.
 - Garden automation is deliberately simple (keep-full / harvest-matured). It
   does not attempt the full seed-unlock crossbreeding layouts.
-- **Optimizer cost**: it re-ranks every building and upgrade once per second,
-  each via a simulated recalc. That's cheap at normal building counts but is why
-  it runs at 1 Hz rather than every frame. The recommendation shown in the popup
-  refreshes about once a second while the popup is open.
+- **Optimizer cost & speed**: the expensive step — re-ranking every building and
+  upgrade via a simulated recalc — runs about once a second (and right after
+  each purchase), which is why it's not every frame. But *buying* is decoupled
+  from ranking: a lightweight loop checks the already-chosen pick ~10x a second
+  and buys it the instant you can afford it, and a purchase triggers an immediate
+  re-rank. So in auto-buy mode purchases happen essentially as soon as the
+  cookies are there, not a second later.
 - Some upgrades don't express their effect through `CalculateGains` (toggles,
   season switchers, one-off cookie gifts); these show no CpS gain and rank low,
   so auto-buy won't prioritize them. Buy those yourself if you want them sooner.
