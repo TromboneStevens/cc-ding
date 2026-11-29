@@ -24,12 +24,17 @@ has its own toggle so you can mix and match.
   sells them above one, with both thresholds expressed as a percentage of the
   market ceiling (which scales with your Bank level).
 - **Garden (Farm minigame)** — three modes:
+  - *Unlock all seeds* — a self-driving crossbreeder. It reads which seeds you
+    currently have unlocked and your plot size, picks the next plant whose
+    parents are all unlocked, lays those parents out in a checkerboard (leaving
+    gaps for mutations to land), harvests mature mutations to bank the unlock,
+    and keeps the board clean. It works through the whole dependency tree on
+    clay soil until the seed log is 100%. Mutations are random, so this can take
+    a long time; just leave it running.
   - *Golden clover* — keeps the plot full of golden clover on clay soil to raise
     golden-cookie frequency.
   - *Bakeberry* — fast-cycles bakeberries on fertilizer soil for the harvest
     cookie boost.
-  - *Harvest matured only* — leaves the plot alone except to harvest matured,
-    already-unlocked crops (useful while hunting mutations manually).
 
 ## How it works
 
@@ -92,6 +97,14 @@ need to package and sign it through [addons.mozilla.org](https://addons.mozilla.
   you'd rather chain them yourself.
 - The stock and garden features only do anything once those minigames are
   unlocked (Bank level 1 and Farm level 1 via sugar lumps). The garden's clover
-  and bakeberry modes also need those seeds already unlocked.
-- Garden automation is deliberately simple (keep-full / harvest-matured). It
-  does not attempt the full seed-unlock crossbreeding layouts.
+  and bakeberry modes also need those seeds already unlocked; the unlock mode
+  only needs the starter Baker's wheat.
+- **Unlock-all-seeds is slow and random.** Mutations are low-probability rolls
+  each garden tick, and some seeds (golden clover, queenbeet lump) are very
+  rare. The bot keeps retrying the right layout, but reaching 100% can take many
+  hours of real or idle time. It also spends cookies planting seeds; it only
+  plants what you can afford, so a tiny bank slows it down further.
+- The unlock bot takes over the whole plot and will harvest/clear plants that
+  aren't part of the current target's layout. Don't run it on a garden you're
+  tending by hand — use *Harvest matured* behavior by turning the feature off
+  instead.
