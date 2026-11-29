@@ -30,7 +30,7 @@ const DEFAULTS = {
   godzamok: false,
   godzamokSellPct: 50,
   godzamokKeepTop: 0,
-  godzamokProtectWrinklers: true,
+  godzamokProtectWrinklers: false,
 };
 
 // Which control type each setting uses.

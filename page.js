@@ -56,7 +56,9 @@
     godzamok: false,
     godzamokSellPct: 50, // % of each building to sell during the combo (max 90)
     godzamokKeepTop: 0, // leave this many of your most expensive building TYPES unsold
-    godzamokProtectWrinklers: true, // skip the combo while wrinklers are banked
+    godzamokProtectWrinklers: false, // optional: pause combo while wrinklers banked
+    //                                  (OFF by default — selling does NOT pop
+    //                                  wrinklers, so the combo is safe with them)
   };
 
   let settings = { ...DEFAULTS };
@@ -1292,12 +1294,15 @@
   }
 
   function godzamokSell() {
-    // SAFETY 1: don't touch the combo while wrinklers are banked. Selling during
-    // the combo was observed to lose wrinklers (which hold a big cookie bank and
-    // give nothing for clicks), so we simply skip until they're popped.
+    // OPTIONAL: pause the combo while wrinklers are banked. This is OFF by
+    // default because selling buildings does NOT pop wrinklers (the game's
+    // building.sell touches nothing wrinkler-related), so the wrinkler + sell
+    // combo is perfectly safe to run together. The toggle exists only for
+    // players who'd rather not sell during the Grandmapocalypse for other
+    // reasons.
     if (settings.godzamokProtectWrinklers && wrinklersPresent()) {
       if (window.__ccGodzamokDebug)
-        console.log("[CC Auto godzamok] wrinklers present - skipping combo");
+        console.log("[CC Auto godzamok] wrinklers present + protect on - skipping");
       return;
     }
 

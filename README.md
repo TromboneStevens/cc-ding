@@ -56,8 +56,10 @@ has its own toggle so you can mix and match.
   - **Self-checks** — after selling it recomputes your actual click value
     (including the Devastation bonus); if the sell didn't raise it, it undoes
     the sale immediately.
-  - **Protects wrinklers** — by default it skips the whole combo while wrinklers
-    are banked, so they're never lost.
+  - **Wrinkler-safe** — selling buildings does *not* pop wrinklers, so the
+    combo runs happily with wrinklers banked (they pair well). There's an
+    optional *Pause while wrinklers banked* toggle, off by default, if you'd
+    rather it hold off during the Grandmapocalypse.
 - **Optimizer (best buys)** — ranks every available building and upgrade by
   *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
   value. It can either just **recommend** the best buy or **auto-buy** it.

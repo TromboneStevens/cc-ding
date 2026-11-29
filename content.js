@@ -44,7 +44,7 @@
     godzamok: false,
     godzamokSellPct: 50,
     godzamokKeepTop: 0,
-    godzamokProtectWrinklers: true,
+    godzamokProtectWrinklers: false,
   };
 
   let settings = { ...DEFAULTS };
