@@ -24,6 +24,13 @@ has its own toggle so you can mix and match.
   sells them above one, with both thresholds expressed as a percentage of the
   market ceiling (which scales with your Bank level).
 - **Garden (Farm minigame)** — three modes:
+  - *Unlock all seeds* — a self-driving crossbreeder. It reads which seeds you
+    currently have unlocked and your plot size, picks the next plant whose
+    parents are all unlocked, lays those parents out in a checkerboard (leaving
+    gaps for mutations to land), harvests mature mutations to bank the unlock,
+    and keeps the board clean. It works through the whole dependency tree on
+    clay soil until the seed log is 100%. Mutations are random, so this can take
+    a long time; just leave it running.
   - *Golden clover* — keeps the plot full of golden clover on clay soil to raise
     golden-cookie frequency.
   - *Bakeberry* — fast-cycles bakeberries on fertilizer soil for the harvest
