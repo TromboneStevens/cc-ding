@@ -804,7 +804,6 @@
   // a small floating panel. This reads lastReco directly in the page, so it
   // works regardless of the popup messaging.
   const OVERLAY_ID = "ccAutoOverlay";
-  const HILITE_CLASS = "ccAutoHilite";
   let overlayInited = false;
 
   function initOverlay() {
@@ -814,18 +813,17 @@
     const style = document.createElement("style");
     style.id = "ccAutoOverlayStyle";
     style.textContent =
-      // Outline the whole button box. Buildings (#product<id>) have overflow and
-      // layered backgrounds, so a plain outline can get clipped; we use an inset
-      // box-shadow ring (draws inside the element, can't be clipped away) plus
-      // an outer glow, forced above the element's own layers with z-index.
-      "." +
-      HILITE_CLASS +
-      "{position:relative;z-index:500 !important;" +
-      "outline:3px solid #ffd34d !important;outline-offset:-1px;" +
-      "box-shadow:inset 0 0 0 3px #ffd34d, 0 0 14px 4px rgba(255,211,77,0.85) !important;" +
-      "border-radius:4px;animation:ccAutoPulse 1.2s ease-in-out infinite;}" +
-      "@keyframes ccAutoPulse{0%,100%{box-shadow:inset 0 0 0 3px #ffd34d,0 0 10px 2px rgba(255,211,77,0.55);}" +
-      "50%{box-shadow:inset 0 0 0 3px #ffe17a,0 0 18px 6px rgba(255,211,77,1);}}" +
+      // A floating ring we position over the recommended button each frame. It
+      // sits on top of the game and never touches the game's own DOM, so store
+      // rebuilds can't wipe it. pointer-events:none so it never blocks clicks.
+      "#" +
+      RING_ID +
+      "{position:fixed;z-index:1000000;pointer-events:none;box-sizing:border-box;" +
+      "border:3px solid #ffd34d;border-radius:5px;" +
+      "box-shadow:0 0 14px 4px rgba(255,211,77,0.85),inset 0 0 8px 1px rgba(255,211,77,0.55);" +
+      "animation:ccAutoPulse 1.2s ease-in-out infinite;}" +
+      "@keyframes ccAutoPulse{0%,100%{box-shadow:0 0 10px 2px rgba(255,211,77,0.55),inset 0 0 6px 1px rgba(255,211,77,0.4);}" +
+      "50%{box-shadow:0 0 20px 7px rgba(255,211,77,1),inset 0 0 10px 2px rgba(255,211,77,0.7);}}" +
       "#" +
       OVERLAY_ID +
       "{position:fixed;right:10px;bottom:10px;z-index:2000000;max-width:260px;" +
@@ -869,12 +867,74 @@
     // needed here, the 1s timer covers passive income.
   }
 
-  let hilitedEl = null;
+  // The highlight is a separate floating ring that we position OVER the target
+  // element's bounding box every animation frame. We don't put a class on the
+  // game's own element because the game rebuilds the store DOM constantly
+  // (building rows refresh, the upgrade store's innerHTML is rewritten), which
+  // would wipe the class and make the outline blink out. A floating overlay we
+  // own is immune to that.
+  const RING_ID = "ccAutoRing";
+  let ringTargetEl = null; // the element we're tracking (may become detached)
+  let ringRafPending = false;
+
+  function ensureRing() {
+    let ring = document.getElementById(RING_ID);
+    if (!ring) {
+      ring = document.createElement("div");
+      ring.id = RING_ID;
+      ring.style.display = "none";
+      document.body.appendChild(ring);
+    }
+    return ring;
+  }
+
+  function positionRing() {
+    ringRafPending = false;
+    const ring = document.getElementById(RING_ID);
+    if (!ring) return;
+    let el = ringTargetEl;
+    // If the tracked element was removed from the DOM (the game rebuilt the
+    // store), re-resolve it from the current recommendation right away so the
+    // ring re-attaches to the fresh element instead of blinking out until the
+    // next 1s tick.
+    if (!el || !el.isConnected) {
+      el = recoElement(lastReco);
+      ringTargetEl = el || null;
+    }
+    if (!el || !el.isConnected) {
+      ring.style.display = "none";
+      if (ringTargetEl) scheduleRing(); // keep trying while we expect a target
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) {
+      ring.style.display = "none";
+    } else {
+      ring.style.display = "block";
+      ring.style.left = r.left + "px";
+      ring.style.top = r.top + "px";
+      ring.style.width = r.width + "px";
+      ring.style.height = r.height + "px";
+    }
+    // Keep following as long as we have a target.
+    if (ringTargetEl) scheduleRing();
+  }
+
+  function scheduleRing() {
+    if (ringRafPending) return;
+    ringRafPending = true;
+    requestAnimationFrame(positionRing);
+  }
+
   function setHilite(el) {
-    if (hilitedEl === el) return;
-    if (hilitedEl) hilitedEl.classList.remove(HILITE_CLASS);
-    if (el) el.classList.add(HILITE_CLASS);
-    hilitedEl = el;
+    ensureRing();
+    ringTargetEl = el || null;
+    if (!el) {
+      const ring = document.getElementById(RING_ID);
+      if (ring) ring.style.display = "none";
+      return;
+    }
+    scheduleRing();
   }
 
   // Find the DOM element for a recommendation so we can outline it.
