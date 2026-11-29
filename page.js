@@ -36,8 +36,6 @@
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
     optimizerOverlay: true, // highlight the recommended buy in-game + show a panel
-    optimizerMaxWaitSecs: 1800, // save for the best buy if it's <= this many secs
-    //                             of CpS away (0 = wait indefinitely for it)
 
     // Coordination between the garden and the optimizer (they share one bank).
     //   "gardenFirst"    - optimizer reserves the garden's next seed cost; the
@@ -1036,20 +1034,14 @@
     // Lookahead: if a strictly better-value buy is almost affordable, don't
     // spend on a worse one now — wait for it. "Almost" = we could afford the
     // better option within the time its own payback would take to matter; we
-    // Lookahead. `best` is the lowest-payback buy overall. If it isn't
-    // affordable yet, the question is whether to save for it or grab an
-    // affordable-but-worse buy in the meantime.
-    //
-    // Rule: save for `best` whenever it has a better (lower) payback than the
-    // best thing we can afford right now — i.e. don't fritter cookies on a
-    // worse-value buy while a better one is within reach. We only override this
-    // and buy the affordable one if `best` is unreasonably far away (more than
-    // `optimizerMaxWaitSecs` of current CpS), so we never stall indefinitely for
-    // something astronomically expensive.
-    //
-    // (The previous version used a fixed 15s "is it close" window, which was far
-    // too short — a big building like a chancemaker is many minutes away, so it
-    // always fell through to buying whatever was affordable. That's the bug.)
+    // `best` is the lowest-payback buy overall (the gold goal). When it isn't
+    // affordable yet, we still buy the best affordable positive-CpS item now
+    // rather than idling — that's mathematically optimal: idle cookies earn
+    // nothing, and a positive-payback upgrade both pays for itself AND speeds us
+    // toward the gold buy. (Protecting a cookie bank for golden "Lucky" payouts
+    // is a separate concern, handled by the reserve % below, not by refusing to
+    // buy buildings.) The gold ring still marks `best` as the goal; blue marks
+    // what we buy in the meantime.
     let target = best;
     // The best buy we can afford right now (used for the "in-range" blue
     // highlight and as the lookahead fallback). Null if we can't afford any
@@ -1259,7 +1251,7 @@
     { k: "optimizerLookahead", t: "toggle", label: "Look ahead (save for best)", adv: true },
     { k: "optimizerBuyUpgrades", t: "toggle", label: "Include upgrades", adv: true },
     { k: "optimizerAchievements", t: "toggle", label: "Value building achievements", adv: true },
-    { k: "optimizerMaxWaitSecs", t: "range", label: "Max wait for best", r: [0, 3600, 60, "s"], adv: true },
+
     { k: "optimizerReservePct", t: "range", label: "Cookie reserve", r: [0, 95, 5, "%"], adv: true },
     {
       k: "gardenSoil",
