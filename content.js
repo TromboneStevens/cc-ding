@@ -42,8 +42,9 @@
     gardenPriority: "balanced", // "gardenFirst" | "buildingsFirst" | "balanced"
     gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
     godzamok: false,
-    godzamokSellPct: 100,
+    godzamokSellPct: 50,
     godzamokKeepTop: 0,
+    godzamokProtectWrinklers: false,
   };
 
   let settings = { ...DEFAULTS };

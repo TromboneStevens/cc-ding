@@ -124,6 +124,10 @@
       input:checked + .slider:before {
         transform: translateX(18px);
       }
+      input:disabled + .slider {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
       .hint {
         margin: 8px 0 0;
         font-size: 11px;
@@ -163,7 +167,7 @@
         </div>
         <div class="row">
           <label class="lbl" for="clicksPerSecond">Clicks / sec</label>
-          <input type="range" id="clicksPerSecond" min="1" max="30" step="1" />
+          <input type="range" id="clicksPerSecond" min="1" max="50" step="1" />
           <span class="val" id="clicksPerSecondVal"></span>
         </div>
       </fieldset>
@@ -368,10 +372,22 @@
             <span class="slider"></span>
           </label>
         </div>
+        <p class="hint" id="godzamokGuardNote" style="display:none;color:#ffb3b3;">
+          ⚠ Requires <b>Auto-click</b> to be on &mdash; selling your buildings
+          only pays off while clicking, so this stays off until you enable the
+          auto-clicker.
+        </p>
         <div class="row">
           <label class="lbl" for="godzamokSellPct">Sell % of each building</label>
-          <input type="range" id="godzamokSellPct" min="10" max="100" step="10" />
+          <input type="range" id="godzamokSellPct" min="10" max="90" step="10" />
           <span class="val" id="godzamokSellPctVal"></span>
+        </div>
+        <div class="row">
+          <span class="lbl">Pause while wrinklers banked</span>
+          <label class="switch">
+            <input type="checkbox" id="godzamokProtectWrinklers" />
+            <span class="slider"></span>
+          </label>
         </div>
         <div class="row">
           <label class="lbl" for="godzamokKeepTop">Keep top building types</label>
@@ -380,12 +396,18 @@
         </div>
         <p class="hint">
           Needs <b>Godzamok</b> slotted in your Pantheon. When a <b>Click
-          frenzy</b> or <b>Dragonflight</b> hits, it sells buildings to stack the
-          Devastation clicking bonus (more sold = bigger bonus), then buys them
-          back when the combo ends. Only pays off while you're clicking, so run
-          it with the auto-clicker (or click manually during the frenzy). <i>Keep
-          top building types</i> spares your most expensive buildings from the
-          sell-off if you'd rather not churn them.
+          frenzy</b> or <b>Dragonflight</b> hits, it sells some buildings to
+          stack the Devastation clicking bonus, then buys them back when the
+          combo ends. Requires the auto-clicker to be on.<br />
+          <b>Safeguards:</b> it never sells more than 90%, always keeps at least
+          20% of your economy and one of each building (so your click power,
+          which scales with buildings owned, never collapses), and verifies the
+          sell actually raised click power — undoing it instantly if not.
+          <b>Wrinkler-safe:</b> during the Grandmapocalypse it never sells
+          grandmas (selling your last grandma ends the wrath and destroys all
+          wrinklers), so you keep both the combo and your wrinklers. <b>Pause
+          while wrinklers banked</b> (optional, off) stops the combo entirely
+          instead. <i>Keep top building types</i> spares your priciest buildings.
         </p>
       </fieldset>
     </div>

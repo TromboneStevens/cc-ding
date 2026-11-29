@@ -44,10 +44,24 @@ has its own toggle so you can mix and match.
 - **Godzamok combo** — for the Godzamok ("ruin") Pantheon deity. When a **Click
   frenzy** or **Dragonflight** buff is active, it sells buildings to stack the
   Devastation clicking bonus (each building sold adds flat click power, so more
-  sold = bigger bonus), then buys them back when the combo ends. Configure the
-  sell % per building and how many of your most expensive building *types* to
-  spare. Only pays off while you're clicking, so run it alongside the
-  auto-clicker (or click manually during the frenzy).
+  sold = bigger bonus, up to a point), then buys them back when the combo ends.
+  Configure the sell % per building and how many of your most expensive building
+  *types* to spare. Several safeguards keep it from wrecking your run:
+  - **Requires auto-click** — it won't sell anything unless the clicker is on
+    (selling your economy with no clicking is pure loss). Enforced in both the
+    popup and the page script, so it can't fire by accident.
+  - **Keeps your economy** — never sells more than 90%, always leaves at least
+    20% of your buildings and one of each type. Click power scales with how many
+    buildings you own, so this stops clicks from collapsing to nothing.
+  - **Self-checks** — after selling it recomputes your actual click value
+    (including the Devastation bonus); if the sell didn't raise it, it undoes
+    the sale immediately.
+  - **Wrinkler-safe** — selling your last grandma ends the Grandmapocalypse,
+    which destroys every wrinkler. So while the Grandmapocalypse is active the
+    combo never sells grandmas, keeping the wrath (and your banked wrinklers)
+    intact while still selling everything else for the Devastation bonus. An
+    optional *Pause while wrinklers banked* toggle (off by default) halts the
+    combo entirely instead, if you prefer.
 - **Optimizer (best buys)** — ranks every available building and upgrade by
   *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
   value. It can either just **recommend** the best buy or **auto-buy** it.
@@ -155,9 +169,12 @@ need to package and sign it through [addons.mozilla.org](https://addons.mozilla.
 
 ## Notes & caveats
 
-- **Clicks per second**: the fast loop runs at ~30 Hz, so the slider maxes at 30
-  CPS. That's plenty for clicking during buffs; the game itself doesn't reward
-  absurd click rates, and higher rates mostly just burn CPU.
+- **Clicks per second**: the slider goes up to **50**, which is Cookie Clicker's
+  own hard cap — its `ClickCookie` ignores clicks that arrive less than 20 ms
+  (1000/50) apart. The clicker issues catch-up clicks each tick so it hits the
+  set rate regardless of loop timing, and resets the game's click timer per
+  click so every one counts. Going above 50 does nothing in-game, so 50 is the
+  real maximum.
 - **Golden-cookie combos** are the big earner in Cookie Clicker. Auto-popping
   takes the skill out of combos; set a pop delay or leave golden cookies off if
   you'd rather chain them yourself.

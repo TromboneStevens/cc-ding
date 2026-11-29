@@ -54,8 +54,11 @@
     // and Godzamok is slotted, sell buildings to stack the Devastation click
     // bonus, then rebuy them when the combo ends.
     godzamok: false,
-    godzamokSellPct: 100, // % of each building to sell during the combo
+    godzamokSellPct: 50, // % of each building to sell during the combo (max 90)
     godzamokKeepTop: 0, // leave this many of your most expensive building TYPES unsold
+    godzamokProtectWrinklers: false, // optional: pause combo while wrinklers banked
+    //                                  (OFF by default — selling does NOT pop
+    //                                  wrinklers, so the combo is safe with them)
   };
 
   let settings = { ...DEFAULTS };
@@ -103,22 +106,33 @@
   // so the throttle check always passes, and pass the click amount explicitly.
   // We still pace ourselves with our own timer (using the game clock, Date.now,
   // to match Game.lastClick) so clicksPerSecond is honored.
+  // The game's hard cap is 50 clicks/second (the 1000/50 = 20ms floor in
+  // ClickCookie for an eventless call). We reset Game.lastClick=0 per click so
+  // every one counts, and issue as many clicks as the elapsed time allows each
+  // tick (a catch-up loop), so the achieved rate isn't limited by how often the
+  // fast loop happens to fire. Capped per tick so a long pause can't dump a huge
+  // burst at once.
+  const MAX_CPS = 50;
   let lastClick = 0;
   function tickClick() {
     if (!settings.autoClick) return;
     if (typeof Game.ClickCookie !== "function") return;
-    const cps = clamp(settings.clicksPerSecond, 1, 30);
+    const cps = clamp(settings.clicksPerSecond, 1, MAX_CPS);
     const interval = 1000 / cps;
     const now = Date.now();
-    if (now - lastClick < interval) return;
-    lastClick = now;
+    if (lastClick === 0) lastClick = now - interval;
+    let due = Math.floor((now - lastClick) / interval);
+    if (due <= 0) return;
+    due = Math.min(due, 60); // never fire more than ~2s worth in one tick
+    const amount =
+      typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 1;
     guard(() => {
-      // Defeat the game's own 20ms rate-limit so every scheduled click counts.
-      Game.lastClick = 0;
-      const amount =
-        typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 1;
-      Game.ClickCookie(0, amount);
+      for (let i = 0; i < due; i++) {
+        Game.lastClick = 0; // defeat the game's rate-limit so each click counts
+        Game.ClickCookie(0, amount);
+      }
     });
+    lastClick += due * interval;
   }
 
   // ---------------------------------------------------------------- shimmers
@@ -1203,6 +1217,11 @@
 
   function godzamokActive() {
     try {
+      // Safeguard: never sell buildings unless the auto-clicker is on. Godzamok
+      // only pays off while clicking, and selling your whole economy with no
+      // clicking would just be a loss. This is the hard guard (independent of
+      // the popup UI), so the combo can't fire by accident.
+      if (!settings.autoClick) return false;
       return !!(settings.godzamok && Game.hasGod && Game.hasGod("ruin"));
     } catch (e) {
       return false;
@@ -1252,30 +1271,112 @@
     return list;
   }
 
+  // Total count of non-cursor buildings — this is the `num` that drives click
+  // power through the Thousand Fingers upgrade line (see Game.mouseCps). If this
+  // collapses to ~0, clicks become worthless, so the combo must never sell so
+  // much that this drops too far.
+  function nonCursorBuildingCount() {
+    let n = 0;
+    for (const b of Object.values(Game.ObjectsById || {})) {
+      if (b && b.name !== "Cursor") n += b.amount || 0;
+    }
+    return n;
+  }
+
+  function wrinklersPresent() {
+    try {
+      if (!Game.wrinklers) return false;
+      for (const w of Game.wrinklers) {
+        if (w && w.phase > 0) return true; // a wrinkler actually attached/sucking
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  // The Grandmapocalypse (and therefore ALL your wrinklers) ends the instant
+  // Game.Objects['Grandma'].amount hits 0 — the game forces Game.elderWrath=0
+  // in UpdateGrandmapocalypse when you have no grandmas. THIS is how the combo
+  // lost wrinklers: selling grandmas away ended the wrath. So whenever the
+  // Grandmapocalypse is active we must not sell grandmas down to zero (we skip
+  // them entirely, which is safest and keeps wrinklers banked).
+  function grandmapocalypseActive() {
+    try {
+      return (Game.elderWrath || 0) > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function godzamokSell() {
-    const pct = clamp(settings.godzamokSellPct, 1, 100) / 100;
+    const wrathOn = grandmapocalypseActive();
+
+    // OPTIONAL hard pause while wrinklers are banked (off by default). Even with
+    // this off, we still protect grandmas below so the wrath never ends.
+    if (settings.godzamokProtectWrinklers && wrinklersPresent()) {
+      if (window.__ccGodzamokDebug)
+        console.log("[CC Auto godzamok] wrinklers present + pause-on - skipping");
+      return;
+    }
+
+    const pct = clamp(settings.godzamokSellPct, 1, 90) / 100; // never 100%
     const keepTop = Math.max(0, settings.godzamokKeepTop | 0);
+
+    // SAFETY 2: keep click power alive. Click value scales with the number of
+    // non-cursor buildings, so we require a floor of buildings to REMAIN after
+    // selling. Never sell the last `keepEach` of any building, and never let the
+    // total non-cursor count drop below `minRemain`.
+    const keepEach = 1; // always leave at least 1 of each building type
+    const totalNonCursor = nonCursorBuildingCount();
+    const minRemain = Math.ceil(totalNonCursor * 0.2); // keep >=20% of the economy
+
     const ranked = buildingsByPrice();
+    const baseMouse = typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 0;
+
     gzSold = {};
     let totalSold = 0;
+    let remaining = totalNonCursor;
     for (let i = 0; i < ranked.length; i++) {
       if (i < keepTop) continue; // spare the N most expensive building types
       const b = ranked[i].b;
-      const n = Math.floor(b.amount * pct);
+      if (b.name === "Cursor") continue; // cursors don't add to click `num`; keep them
+      if (wrathOn && b.name === "Grandma") continue; // selling grandmas ends the
+      //   Grandmapocalypse and destroys all wrinklers — never during wrath
+      let n = Math.floor(b.amount * pct);
+      n = Math.min(n, Math.max(0, b.amount - keepEach)); // leave keepEach behind
+      n = Math.min(n, Math.max(0, remaining - minRemain)); // respect the economy floor
       if (n <= 0) continue;
       try {
         b.sell(n); // triggers / stacks the Devastation buff
         gzSold[b.name] = (gzSold[b.name] || 0) + n;
         totalSold += n;
+        remaining -= n;
       } catch (e) {}
     }
-    if (totalSold > 0) {
-      gzState = "sold";
-      if (window.__ccGodzamokDebug) {
-        console.log("[CC Auto godzamok] sold", totalSold, "buildings for Devastation", gzSold);
-      }
-    } else {
+
+    if (totalSold <= 0) {
       gzSold = null;
+      return;
+    }
+
+    // SAFETY 3: verify the sell actually HELPED clicking. Devastation is now
+    // active; recompute click value. If selling somehow left click power lower
+    // than before (e.g. we sold too much of a small economy), undo immediately.
+    recalcCps();
+    const afterMouse = typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 0;
+    if (afterMouse < baseMouse) {
+      if (window.__ccGodzamokDebug)
+        console.log("[CC Auto godzamok] click power dropped (" + Math.round(baseMouse) +
+          " -> " + Math.round(afterMouse) + "); rebuying, combo aborted");
+      godzamokRebuy();
+      return;
+    }
+
+    gzState = "sold";
+    if (window.__ccGodzamokDebug) {
+      console.log(
+        "[CC Auto godzamok] sold", totalSold, "buildings; click power",
+        Math.round(baseMouse), "->", Math.round(afterMouse), gzSold
+      );
     }
   }
 
@@ -1366,7 +1467,7 @@
     );
   }
 
-  setInterval(fastLoop, 1000 / 30); // ~30 Hz: supports up to 30 CPS cleanly
+  setInterval(fastLoop, 1000 / 60); // ~60 Hz; tickClick catches up to 50 CPS
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly

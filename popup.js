@@ -28,8 +28,9 @@ const DEFAULTS = {
   gardenPriority: "balanced",
   gardenPriorityThreshold: 60,
   godzamok: false,
-  godzamokSellPct: 100,
+  godzamokSellPct: 50,
   godzamokKeepTop: 0,
+  godzamokProtectWrinklers: false,
 };
 
 // Which control type each setting uses.
@@ -46,6 +47,7 @@ const CHECKBOXES = [
   "optimizerBuyUpgrades",
   "optimizerOverlay",
   "godzamok",
+  "godzamokProtectWrinklers",
 ];
 const RANGES = [
   "clicksPerSecond",
@@ -142,6 +144,22 @@ function reflectMasterState() {
   $("features").classList.toggle("dimmed", !$("masterEnabled").checked);
 }
 
+// Safeguard: Godzamok sells your buildings, which only pays off while clicking.
+// Don't let it be enabled unless auto-click is on. If auto-click is off we
+// force the toggle off, disable it, and explain why. (The page script enforces
+// this too, so the combo can never fire without auto-click regardless.)
+function reflectGodzamokGuard() {
+  const gz = $("godzamok");
+  const note = $("godzamokGuardNote");
+  const allowed = $("autoClick").checked;
+  gz.disabled = !allowed;
+  if (!allowed && gz.checked) {
+    gz.checked = false;
+    save("godzamok", false);
+  }
+  if (note) note.style.display = allowed ? "none" : "";
+}
+
 async function load() {
   let stored = {};
   try {
@@ -155,6 +173,7 @@ async function load() {
   for (const id of SELECTS) $(id).value = s[id];
   reflectRangeLabels();
   reflectMasterState();
+  reflectGodzamokGuard();
 }
 
 function save(key, value) {
@@ -166,6 +185,7 @@ function wire() {
     $(id).addEventListener("change", () => {
       save(id, $(id).checked);
       if (id === "masterEnabled") reflectMasterState();
+      if (id === "autoClick" || id === "godzamok") reflectGodzamokGuard();
     });
   }
   for (const id of RANGES) {
