@@ -232,8 +232,11 @@
       type: "cross",
       need: [{ key: "shimmerlily", count: 1 }, { key: "cronerice", count: 1 }],
     },
-    // fungus/mold line (roots at meddleweed & its children)
-    brownMold: { type: "self", need: [{ key: "whiteMildew", count: 1 }] },
+    // fungus/mold line. Both brownMold and whiteMildew first arise near
+    // meddleweed (per getMuts: meddleweed neighbors spawn crumbspore/brownMold,
+    // and brownMold<->whiteMildew convert into each other). So their practical
+    // parent is meddleweed, not each other (which would deadlock).
+    brownMold: { type: "self", need: [{ key: "meddleweed", count: 1 }] },
     whiteMildew: { type: "self", need: [{ key: "brownMold", count: 1 }] },
     chocoroot: {
       type: "cross",
@@ -317,21 +320,54 @@
   };
 
   // --- Low-level garden actions -------------------------------------------
+  // Garden debug: when on, logs why the solver does (or can't do) each action.
+  // Enable from the console with:  window.__ccGardenDebug = true
+  function gdbg(...args) {
+    if (window.__ccGardenDebug) console.log("[CC Auto garden]", ...args);
+  }
+
+  // Plant seed `plantId` on tile (x,y). Returns true if it actually planted.
+  // The game's useTool only plants on an EMPTY tile when you can afford the
+  // seed (canPlant = Game.cookies >= getCost(seed)), and silently does nothing
+  // otherwise — the #1 reason planting "doesn't happen". We check affordability
+  // up front so we can log it instead of failing invisibly.
   function plantTile(farm, plantId, x, y) {
-    if (typeof farm.useTool === "function") {
-      guard(() => farm.useTool(plantId, x, y));
-    } else if (typeof farm.clickTile === "function") {
-      farm.seedSelected = plantId;
-      guard(() => farm.clickTile(x, y));
+    const seed = farm.plantsById[plantId];
+    if (!seed) return false;
+    let cost = 0;
+    try {
+      cost = farm.getCost ? farm.getCost(seed) : 0;
+    } catch (e) {}
+    if (typeof Game !== "undefined" && Game.cookies < cost) {
+      gdbg(
+        "cannot afford",
+        seed.key,
+        "cost",
+        Math.round(cost),
+        "have",
+        Math.round(Game.cookies)
+      );
+      return false;
     }
+    let ok = false;
+    guard(() => {
+      if (typeof farm.useTool === "function") {
+        ok = farm.useTool(plantId, x, y) === true;
+      } else if (typeof farm.clickTile === "function") {
+        farm.seedSelected = plantId;
+        farm.clickTile(x, y);
+        ok = plantKey(farm, x, y) === seed.key;
+      }
+    });
+    gdbg(ok ? "planted" : "plant failed", seed.key, "at", x, y);
+    return ok;
   }
 
   function harvestTile(farm, x, y) {
-    if (typeof farm.harvest === "function") {
-      guard(() => farm.harvest(x, y, 1));
-    } else if (typeof farm.clickTile === "function") {
-      guard(() => farm.clickTile(x, y));
-    }
+    guard(() => {
+      if (typeof farm.harvest === "function") farm.harvest(x, y, 1);
+      else if (typeof farm.clickTile === "function") farm.clickTile(x, y);
+    });
   }
 
   function changeSoil(farm, soilId) {
@@ -376,13 +412,24 @@
   // --- Auto-unlock solver --------------------------------------------------
   // Pick the next locked plant we can currently attempt: all its parents are
   // unlocked. Returns { key, recipe } or null if everything is unlocked.
+  //
+  // Priority: deterministic breeds (cross/self) before weed "spawn" recipes, so
+  // we don't rip up useful crops to sit and wait for a weed. Meddleweed and its
+  // fungus line are only pursued once the normal plant line is exhausted.
   function pickTarget(farm) {
+    const candidates = [];
     for (const key of Object.keys(RECIPES)) {
       if (isUnlocked(farm, key)) continue;
       if (!farm.plants[key]) continue; // unknown on this game version
-      if (parentsUnlocked(farm, RECIPES[key])) return { key, recipe: RECIPES[key] };
+      if (parentsUnlocked(farm, RECIPES[key])) {
+        candidates.push({ key, recipe: RECIPES[key] });
+      }
     }
-    return null;
+    if (!candidates.length) return null;
+    // Rank: non-spawn first; then by recipe depth implied by insertion order.
+    const spawnRank = (r) => (r.recipe.type === "spawn" ? 1 : 0);
+    candidates.sort((a, b) => spawnRank(a) - spawnRank(b));
+    return candidates[0];
   }
 
   // Is this plant key currently growing anywhere on the plot?
@@ -505,8 +552,17 @@
     const target = pickTarget(farm);
     if (!target) {
       // Everything unlockable is unlocked. Nothing to do; leave the plot be.
+      gdbg("all targets unlocked - nothing to breed");
       return;
     }
+    gdbg(
+      "target:",
+      target.key,
+      "(" + target.recipe.type + ") parents:",
+      target.recipe.need.map((n) => n.key).join("+"),
+      "soil:",
+      farm.soil
+    );
     // Soil choice: weeds (meddleweed) spawn from empty fertilizer soil, so use
     // fertilizer for spawn recipes; clay maximizes mutation chance for the rest.
     changeSoil(farm, target.recipe.type === "spawn" ? SOIL.fertilizer : SOIL.clay);
