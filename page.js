@@ -72,6 +72,10 @@
     // raises milk and thus the Kitten multipliers). Only building-count
     // achievements qualify — those are the ones a purchase can trigger.
     optimizerAchievements: true,
+
+    // Debug: when on, logs the optimizer/buy/garden/godzamok/grimoire decisions
+    // to the browser console. Equivalent to setting window.__ccOptDebug etc.
+    debugLog: false,
   };
 
   let settings = { ...DEFAULTS };
@@ -953,14 +957,26 @@
       lastSecondary = null;
       return;
     }
-    if (!Game.ObjectsById) return;
+    const odbg = window.__ccOptDebug
+      ? (reason) => console.log("[CC Auto opt] no-op: " + reason)
+      : null;
+    if (!Game.ObjectsById) {
+      if (odbg) odbg("Game.ObjectsById not ready");
+      return;
+    }
     // Stand down while a Godzamok combo is in progress: the optimizer must not
     // rebuy the buildings Godzamok just sold (that would waste cookies and kill
     // the Devastation click bonus). godzamokRebuy handles buying them back.
-    if (gzState === "sold") return;
+    if (gzState === "sold") {
+      if (odbg) odbg("Godzamok combo in progress (gzState=sold)");
+      return;
+    }
 
     const { baseCps, list } = rankPurchases();
-    if (!list.length) return;
+    if (!list.length) {
+      if (odbg) odbg("ranked list is empty (no buildings/upgrades found)");
+      return;
+    }
 
     // The best *value* purchase (finite payback). Fall back to the cheapest
     // zero-CpS upgrade only if literally nothing produces CpS.
@@ -969,7 +985,10 @@
       // nothing improves CpS; optionally grab a cheap unlock upgrade
       best = list.find((e) => e.kind === "upgrade") || null;
     }
-    if (!best) return;
+    if (!best) {
+      if (odbg) odbg("no best pick (nothing with finite payback or any upgrade)");
+      return;
+    }
 
     lastReco = best;
     lastSecondary = null; // recomputed in the lookahead block below if applicable
@@ -1082,6 +1101,21 @@
     lastTarget = target;
     lastReserveAmount = gReserveHold; // absolute cookies held for the garden
 
+    if (window.__ccOptDebug) {
+      const r = (n) => (typeof Beautify === "function" ? Beautify(Math.round(n)) : Math.round(n));
+      console.log(
+        "[CC Auto opt] rank:",
+        "cookies=" + r(Game.cookies),
+        "| reserve%=" + Math.round(reservePct * 100),
+        "| gardenHold=" + r(gReserveHold),
+        "| spendable=" + r(spendable),
+        "| best=" + (best ? best.name + "@" + r(best.price) + (bestAffordable ? " (affordable)" : " (NOT yet)") : "none"),
+        "| affordableBest=" + (affordableBest ? affordableBest.name + "@" + r(affordableBest.price) : "none"),
+        "| target=" + (target ? target.name : "HOLD (buy nothing)"),
+        "| action=" + settings.optimizerAction
+      );
+    }
+
     if (settings.optimizerAction !== "buy") return; // recommend-only: stop here
     buyTargetIfAffordable();
   }
@@ -1098,24 +1132,59 @@
   // once — spawned a flood of full re-ranks and froze the page. We rely on the
   // steady loops instead, which is bounded and safe.
   function buyTargetIfAffordable() {
-    if (settings.optimizerAction !== "buy") return;
-    if (gzState === "sold") return; // don't fight a Godzamok combo
+    const dbg = window.__ccOptDebug
+      ? (reason, extra) =>
+          console.log("[CC Auto buy] skip: " + reason, extra || "")
+      : null;
+
+    if (settings.optimizerAction !== "buy") {
+      if (dbg) dbg("action is not 'buy' (recommend mode)");
+      return;
+    }
+    if (gzState === "sold") {
+      if (dbg) dbg("Godzamok combo in progress");
+      return;
+    }
     const target = lastTarget;
-    if (!target || !target.obj) return;
+    if (!target || !target.obj) {
+      if (dbg) dbg("no target queued (holding/saving or nothing chosen)");
+      return;
+    }
     const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
     const spendable = Game.cookies * (1 - reservePct) - (lastReserveAmount || 0);
     let price;
     try {
       price = target.obj.getPrice();
     } catch (e) {
+      if (dbg) dbg("getPrice() threw for " + target.name, e);
       lastTarget = null;
       return;
     }
-    if (!(price > 0) || price > spendable) return; // keep waiting
+    const r = (n) => (typeof Beautify === "function" ? Beautify(Math.round(n)) : Math.round(n));
+    if (!(price > 0)) {
+      if (dbg) dbg("price not > 0 for " + target.name, price);
+      return;
+    }
+    if (price > spendable) {
+      if (dbg)
+        dbg(
+          "can't afford " + target.name,
+          "price=" + r(price) + " spendable=" + r(spendable) +
+            " (cookies=" + r(Game.cookies) + " reserve%=" + Math.round(reservePct * 100) +
+            " gardenHold=" + r(lastReserveAmount || 0) + ")"
+        );
+      return; // keep waiting
+    }
+    let ok = false;
     try {
-      if (target.kind === "building") target.obj.buy(1);
-      else if (typeof target.obj.buy === "function") target.obj.buy();
-    } catch (e) {}
+      if (target.kind === "building") { target.obj.buy(1); ok = true; }
+      else if (typeof target.obj.buy === "function") { target.obj.buy(); ok = true; }
+    } catch (e) {
+      if (dbg) dbg("buy() threw for " + target.name, e);
+    }
+    if (window.__ccOptDebug && ok) {
+      console.log("[CC Auto buy] BOUGHT " + target.name + " @" + r(price));
+    }
     // Spent: clear it. The next optimizerLoop (<=1s) or an on-click bump picks
     // the next target. No re-rank here — that's what caused the freeze.
     lastTarget = null;
@@ -1216,6 +1285,7 @@
     { k: "godzamokKeepTop", t: "range", label: "Keep top buildings", r: [0, 10, 1, ""], adv: true },
     { k: "godzamokProtectWrinklers", t: "toggle", label: "Godzamok: pause on wrinklers", adv: true },
     { k: "grimoireRequireBuff", t: "toggle", label: "Grimoire: only during a boost", adv: true },
+    { k: "debugLog", t: "toggle", label: "Debug log (console)", adv: true },
   ];
 
   function panelCss() {
@@ -2069,6 +2139,7 @@
     if (!data || data.source !== "cc-auto-content") return;
     if (data.type === "CC_AUTO_SETTINGS" && data.settings) {
       settings = { ...DEFAULTS, ...data.settings };
+      applyDebugFlags();
       refreshPanelControls(); // keep the in-game panel in sync
     }
   });
@@ -2079,10 +2150,23 @@
   function setSetting(key, value) {
     if (!(key in DEFAULTS)) return;
     settings[key] = value;
+    if (key === "debugLog") applyDebugFlags();
     window.postMessage(
       { source: "cc-auto-page", type: "CC_AUTO_SET", key: key, value: value },
       "*"
     );
+  }
+
+  // Mirror the single debugLog setting onto the per-feature window flags, so the
+  // in-game toggle and the console flags stay consistent. You can still set an
+  // individual flag (e.g. window.__ccGardenDebug = true) by hand.
+  function applyDebugFlags() {
+    const on = !!settings.debugLog;
+    window.__ccOptDebug = on;
+    window.__ccGardenDebug = on;
+    window.__ccGodzamokDebug = on;
+    window.__ccGrimoireDebug = on;
+    if (on) console.log("[CC Auto] debug logging ON");
   }
 
   // Tell the content script we're alive and ready for settings.

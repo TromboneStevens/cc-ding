@@ -48,6 +48,7 @@
     grimoire: false,
     grimoireRequireBuff: true,
     optimizerAchievements: true,
+    debugLog: false,
   };
 
   let settings = { ...DEFAULTS };

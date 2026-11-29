@@ -34,6 +34,7 @@ const DEFAULTS = {
   grimoire: false,
   grimoireRequireBuff: true,
   optimizerAchievements: true,
+  debugLog: false,
 };
 
 // Which control type each setting uses.
@@ -54,6 +55,7 @@ const CHECKBOXES = [
   "grimoire",
   "grimoireRequireBuff",
   "optimizerAchievements",
+  "debugLog",
 ];
 const RANGES = [
   "clicksPerSecond",
