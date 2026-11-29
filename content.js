@@ -30,6 +30,12 @@
 
     autoGarden: false,
     gardenMode: "goldenclover", // "goldenclover" | "bakeberry" | "unlock"
+
+    optimizer: false,
+    optimizerAction: "recommend", // "recommend" | "buy"
+    optimizerLookahead: true,
+    optimizerReservePct: 0,
+    optimizerBuyUpgrades: true,
   };
 
   let settings = { ...DEFAULTS };
@@ -53,13 +59,25 @@
     );
   }
 
-  // page.js announces it's alive and ready for config.
+  // Relay the optimizer's status into storage so the popup can show it. Throttle
+  // writes to once per second to avoid hammering storage.
+  let lastStatusWrite = 0;
+  function relayStatus(status) {
+    const now = Date.now();
+    if (now - lastStatusWrite < 1000) return;
+    lastStatusWrite = now;
+    browser.storage.local.set({ _optimizerStatus: status }).catch(() => {});
+  }
+
+  // page.js announces it's alive and ready for config, and pushes status.
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     const data = event.data;
     if (!data || data.source !== "cc-auto-page") return;
     if (data.type === "CC_AUTO_READY") {
       pushSettings();
+    } else if (data.type === "CC_AUTO_STATUS") {
+      relayStatus(data.status);
     }
   });
 

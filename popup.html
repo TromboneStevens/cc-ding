@@ -241,6 +241,59 @@
           an unlocked seed.
         </p>
       </fieldset>
+
+      <fieldset>
+        <legend>Optimizer (best buys)</legend>
+        <div class="row">
+          <span class="lbl">Rank buildings &amp; upgrades</span>
+          <label class="switch">
+            <input type="checkbox" id="optimizer" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <label class="lbl" for="optimizerAction">Action</label>
+          <select id="optimizerAction">
+            <option value="recommend">Just recommend</option>
+            <option value="buy">Auto-buy the best</option>
+          </select>
+        </div>
+        <div class="row">
+          <span class="lbl">Look ahead (wait for better buys)</span>
+          <label class="switch">
+            <input type="checkbox" id="optimizerLookahead" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <span class="lbl">Include upgrades</span>
+          <label class="switch">
+            <input type="checkbox" id="optimizerBuyUpgrades" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="row">
+          <label class="lbl" for="optimizerReservePct">Keep cookie reserve</label>
+          <input
+            type="range"
+            id="optimizerReservePct"
+            min="0"
+            max="95"
+            step="5"
+          />
+          <span class="val" id="optimizerReservePctVal"></span>
+        </div>
+        <p class="hint" id="optimizerReco">
+          Turn on automation + optimizer to see a pick.
+        </p>
+        <p class="hint" id="ascensionAdvice"></p>
+        <p class="hint">
+          Ranks every purchase by payback time (price &divide; extra CpS). A
+          cookie reserve leaves some bank untouched so golden "Lucky" payouts
+          aren't starved. Ascension is advice only &mdash; it never resets your
+          run for you.
+        </p>
+      </fieldset>
     </div>
 
     <p class="hint">

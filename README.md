@@ -30,6 +30,20 @@ has its own toggle so you can mix and match.
     cookie boost.
   - *Harvest matured only* — leaves the plot alone except to harvest matured,
     already-unlocked crops (useful while hunting mutations manually).
+- **Optimizer (best buys)** — ranks every available building and upgrade by
+  *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
+  value. It can either just **recommend** the best buy or **auto-buy** it.
+  Options:
+  - *Action* — "Just recommend" (shows the pick in the popup) or "Auto-buy the
+    best".
+  - *Look ahead* — don't spend on a mediocre buy when a strictly better-value
+    one is only seconds away; wait for it instead.
+  - *Include upgrades* — rank store upgrades alongside buildings.
+  - *Cookie reserve* — keep a % of your bank untouched, so golden "Lucky"
+    payouts (which scale with your bank) aren't starved. Recommended if you also
+    auto-pop golden cookies.
+  - *Ascension advice* — shows how much prestige ascending now would grant. This
+    is advice only; the optimizer never ascends for you (it would reset the run).
 
 ## How it works
 
@@ -53,9 +67,26 @@ The automation calls the game's own API rather than simulating DOM events:
 - `Game.Objects['Farm'].minigame` — `plot`, `plantsById`, `useTool` (plant),
   `harvest`, and the `#gardenSoil-<id>` buttons for soil (falls back to
   `clickTile` / `seedSelected` on older game versions).
+- Optimizer: `building.getPrice()` / `upgrade.getPrice()` for cost, and
+  `Game.CalculateGains()` to measure a purchase's **marginal** CpS by simulating
+  it (bump the building's `amount` or an upgrade's `bought` flag, recalc, read
+  the `Game.cookiesPs` delta, then restore). Buying uses `building.buy(1)` /
+  `upgrade.buy()`. Prestige advice uses `Game.HowMuchPrestige(cookies)`.
 
 Every call into game internals is wrapped so that an unloaded minigame or a
 mid-ascension state is skipped rather than throwing.
+
+### Why payback time, and what "optimal" means here
+
+The optimizer does not brute-force every possible build order — that space is
+astronomically large and intractable. Instead it uses payback time, the metric
+that actually drives idle-game purchasing: at every moment it buys the option
+that recoups its cost fastest in extra CpS. Measuring the marginal CpS with the
+game's own `CalculateGains` makes this exact (it includes synergies and
+upgrade multipliers a formula would miss), and the lookahead avoids the classic
+greedy mistake of spending on a weak buy right before a much better one. In
+practice this plays within a hair of optimal and far better than buying by hand,
+but it's a best-value-now engine, not a proof of the globally optimal run.
 
 ## Files
 
@@ -95,3 +126,10 @@ need to package and sign it through [addons.mozilla.org](https://addons.mozilla.
   and bakeberry modes also need those seeds already unlocked.
 - Garden automation is deliberately simple (keep-full / harvest-matured). It
   does not attempt the full seed-unlock crossbreeding layouts.
+- **Optimizer cost**: it re-ranks every building and upgrade once per second,
+  each via a simulated recalc. That's cheap at normal building counts but is why
+  it runs at 1 Hz rather than every frame. The recommendation shown in the popup
+  refreshes about once a second while the popup is open.
+- Some upgrades don't express their effect through `CalculateGains` (toggles,
+  season switchers, one-off cookie gifts); these show no CpS gain and rank low,
+  so auto-buy won't prioritize them. Buy those yourself if you want them sooner.

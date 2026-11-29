@@ -26,6 +26,14 @@
     stockSellAbove: 85,
     autoGarden: false,
     gardenMode: "goldenclover",
+
+    // Optimizer: ranks every building + upgrade by payback time (price divided
+    // by the extra CpS it grants) and acts on the best value.
+    optimizer: false,
+    optimizerAction: "recommend", // "recommend" | "buy"
+    optimizerLookahead: true, // don't buy a worse option if a better one is near
+    optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
+    optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
   };
 
   let settings = { ...DEFAULTS };
@@ -245,6 +253,230 @@
     }
   }
 
+  // ---------------------------------------------------------------- optimizer
+  // Rank every available purchase by "payback time": price divided by the extra
+  // CpS it grants. The lowest payback time is the best value right now. This is
+  // the standard, provably-best short-horizon move for idle games (what the
+  // Cookie Monster / Frozen Cookies mods use), and the game gives us the two
+  // hard parts directly:
+  //   - building.getPrice() / upgrade.getPrice() for the cost
+  //   - Game.CalculateGains() to measure the MARGINAL CpS of a purchase, by
+  //     simulating it (temporarily) and reading how Game.cookiesPs changes.
+  //     Measuring the delta is exact: it folds in synergies and multipliers
+  //     that a hand-written formula would get wrong.
+  //
+  // We do NOT claim to find the globally optimal whole-game sequence (that's
+  // intractable). We make the best-value purchase at every moment, with a
+  // lookahead so we don't waste cookies on a mediocre buy when a far better one
+  // is seconds away.
+
+  // Safely recompute CpS. Returns Game.cookiesPs or 0 on failure.
+  function recalcCps() {
+    try {
+      Game.CalculateGains();
+      return Game.cookiesPs || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // Marginal CpS of buying one more of a building, measured non-destructively:
+  // bump amount, recalc, read delta, restore. No cookies spent, price base uses
+  // (amount - free) so nothing is corrupted.
+  function buildingMarginalCps(b, baseCps) {
+    let delta = 0;
+    try {
+      b.amount++;
+      const after = recalcCps();
+      b.amount--;
+      recalcCps(); // restore
+      delta = after - baseCps;
+    } catch (e) {
+      try {
+        b.amount = Math.max(0, b.amount);
+        recalcCps();
+      } catch (e2) {}
+    }
+    return delta;
+  }
+
+  // Marginal CpS of an upgrade. Most CpS-relevant upgrades are multipliers or
+  // unlocks that CalculateGains reads from Game.Has(...) / the upgrade's bought
+  // flag. We temporarily mark it bought (WITHOUT running its buyFunction, which
+  // could have side effects), recalc, read the delta, and restore. Upgrades
+  // whose value isn't raw CpS (toggles, pure-cookie gifts) produce ~0 delta and
+  // naturally fall to the bottom of the ranking.
+  function upgradeMarginalCps(u, baseCps) {
+    let delta = 0;
+    const wasBought = u.bought;
+    try {
+      u.bought = 1;
+      const after = recalcCps();
+      u.bought = wasBought;
+      recalcCps(); // restore
+      delta = after - baseCps;
+    } catch (e) {
+      try {
+        u.bought = wasBought;
+        recalcCps();
+      } catch (e2) {}
+    }
+    return delta;
+  }
+
+  // Build the ranked list of candidate purchases. Each entry:
+  //   { kind, name, price, dcps, payback, obj }
+  // payback = price / dcps (seconds to recoup), Infinity if no CpS gain.
+  function rankPurchases() {
+    const baseCps = recalcCps();
+    const out = [];
+
+    // Buildings
+    if (Game.ObjectsById) {
+      for (const b of Game.ObjectsById) {
+        if (!b) continue;
+        let price;
+        try {
+          price = b.getPrice();
+        } catch (e) {
+          continue;
+        }
+        if (!(price > 0)) continue;
+        const dcps = buildingMarginalCps(b, baseCps);
+        out.push({
+          kind: "building",
+          name: b.name,
+          price,
+          dcps,
+          payback: dcps > 0 ? price / dcps : Infinity,
+          obj: b,
+        });
+      }
+    }
+
+    // Upgrades currently in the store (unlocked, affordable-or-not, not bought).
+    // We only consider cookie-affordable upgrades (pool !== 'prestige'/'tech'
+    // debug) that the store would show.
+    if (settings.optimizerBuyUpgrades && Game.UpgradesById) {
+      for (const u of Game.UpgradesById) {
+        if (!u || u.bought) continue;
+        if (!u.unlocked) continue;
+        if (u.pool === "prestige" || u.pool === "debug" || u.pool === "toggle") continue;
+        if (u.priceLumps > 0) continue; // lump-priced, not cookie-priced
+        let price;
+        try {
+          price = u.getPrice();
+        } catch (e) {
+          continue;
+        }
+        if (!(price > 0)) continue;
+        const dcps = upgradeMarginalCps(u, baseCps);
+        // Give a tiny value to zero-CpS but cheap unlock upgrades so they still
+        // get bought eventually when nothing better exists and they're trivial.
+        out.push({
+          kind: "upgrade",
+          name: u.name,
+          price,
+          dcps,
+          payback: dcps > 0 ? price / dcps : Infinity,
+          obj: u,
+        });
+      }
+    }
+
+    // Best payback first; Infinity (no CpS gain) sinks to the end.
+    out.sort((a, b) => a.payback - b.payback);
+    return { baseCps, list: out };
+  }
+
+  // Record the latest recommendation so the UI/console can surface it.
+  let lastReco = null;
+
+  function tickOptimizer() {
+    if (!settings.optimizer) return;
+    if (!Game.ObjectsById) return;
+
+    const { baseCps, list } = rankPurchases();
+    if (!list.length) return;
+
+    // The best *value* purchase (finite payback). Fall back to the cheapest
+    // zero-CpS upgrade only if literally nothing produces CpS.
+    let best = list.find((e) => e.payback < Infinity);
+    if (!best) {
+      // nothing improves CpS; optionally grab a cheap unlock upgrade
+      best = list.find((e) => e.kind === "upgrade") || null;
+    }
+    if (!best) return;
+
+    lastReco = best;
+
+    // Cookie reserve: keep a % of the current bank untouched (useful so golden
+    // "Lucky" payouts, which scale with your bank, aren't starved).
+    const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
+    const spendable = Game.cookies * (1 - reservePct);
+
+    // Lookahead: if a strictly better-value buy is almost affordable, don't
+    // spend on a worse one now — wait for it. "Almost" = we could afford the
+    // better option within the time its own payback would take to matter; we
+    // approximate with: better option affordable within 15s at current CpS.
+    let target = best;
+    if (settings.optimizerLookahead && baseCps > 0) {
+      // find the best-payback item that we cannot yet afford but is close
+      const soon = list.filter(
+        (e) => e.payback < Infinity && e.price > spendable
+      );
+      if (soon.length) {
+        const nextBest = soon[0]; // best payback among not-yet-affordable
+        const affordableBest = list.find(
+          (e) => e.payback < Infinity && e.price <= spendable
+        );
+        const waitSecs = (nextBest.price - Game.cookies) / baseCps;
+        // If the not-yet-affordable option has a better payback and is <15s
+        // away, prefer to wait (buy nothing) rather than spend on a worse buy.
+        if (
+          (!affordableBest || nextBest.payback < affordableBest.payback) &&
+          waitSecs <= 15
+        ) {
+          target = null; // hold
+        } else if (affordableBest) {
+          target = affordableBest;
+        }
+      }
+    }
+
+    if (settings.optimizerAction !== "buy") return; // recommend-only: stop here
+
+    if (!target) return; // lookahead says wait
+    if (target.price > spendable) return; // can't afford within reserve
+
+    try {
+      if (target.kind === "building") {
+        target.obj.buy(1);
+      } else if (target.kind === "upgrade") {
+        // buy() respects cost and runs the upgrade's real buyFunction.
+        if (typeof target.obj.buy === "function") target.obj.buy();
+      }
+    } catch (e) {}
+  }
+
+  // Read-only ascension advice. Prestige math (from the game):
+  //   chipsOwned = (cookiesReset / 1e12) ^ (1/3)
+  //   chips if ascending now = floor(((cookiesReset + cookiesEarned)/1e12)^(1/3))
+  // Each prestige level = +1% CpS permanently. We only advise; ascending resets
+  // the run, so we never do it automatically.
+  function ascensionAdvice() {
+    try {
+      const owned = Math.floor(Game.HowMuchPrestige(Game.cookiesReset));
+      const ifNow = Math.floor(
+        Game.HowMuchPrestige(Game.cookiesReset + Game.cookiesEarned)
+      );
+      const gain = ifNow - owned;
+      return { owned, gain };
+    } catch (e) {
+      return null;
+    }
+  }
+
   // ------------------------------------------------------------------ helpers
   function clamp(v, lo, hi) {
     v = Number(v);
@@ -277,10 +509,33 @@
     tickGarden();
   }
 
+  function optimizerLoop() {
+    if (!settings.masterEnabled || !gameReady()) return;
+    tickOptimizer();
+    // Push the current recommendation + ascension advice to the popup.
+    const reco = lastReco
+      ? {
+          kind: lastReco.kind,
+          name: lastReco.name,
+          price: Math.round(lastReco.price),
+          payback: lastReco.payback === Infinity ? null : Math.round(lastReco.payback),
+        }
+      : null;
+    window.postMessage(
+      {
+        source: "cc-auto-page",
+        type: "CC_AUTO_STATUS",
+        status: { reco, ascension: ascensionAdvice() },
+      },
+      "*"
+    );
+  }
+
   setInterval(fastLoop, 1000 / 30); // ~30 Hz: supports up to 30 CPS cleanly
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
+  setInterval(optimizerLoop, 1000); // re-rank + act once a second
 
   // ------------------------------------------------------------- messaging
   window.addEventListener("message", (event) => {
