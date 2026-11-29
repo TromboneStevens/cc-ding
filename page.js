@@ -58,17 +58,37 @@
   }
 
   // ------------------------------------------------------------------ click
-  // Auto-click the big cookie. We throttle to clicksPerSecond; the game
-  // registers a click per call to Game.ClickCookie().
+  // Auto-click the big cookie.
+  //
+  // Game.ClickCookie(e, amount) earns a click, but it self-throttles:
+  //   if (... || now - Game.lastClick < 1000/((e?e.detail:1)===0?3:50)) {}  // ignored
+  //   else { ...earn...; Game.lastClick = now; }
+  // When called with no event the floor is 1000/50 = 20ms (max 50/s). Crucially
+  // the game also updates Game.lastClick from *real* mouse clicks and its own
+  // logic, so if anything else bumps it, our next call can land inside the 20ms
+  // window and be silently dropped — which is why clicking appeared to "stop"
+  // after a few hits.
+  //
+  // Fix: reset Game.lastClick to 0 immediately before each programmatic click
+  // so the throttle check always passes, and pass the click amount explicitly.
+  // We still pace ourselves with our own timer (using the game clock, Date.now,
+  // to match Game.lastClick) so clicksPerSecond is honored.
   let lastClick = 0;
-  function tickClick(now) {
+  function tickClick() {
     if (!settings.autoClick) return;
-    const cps = Math.max(1, Math.min(50, settings.clicksPerSecond));
+    if (typeof Game.ClickCookie !== "function") return;
+    const cps = clamp(settings.clicksPerSecond, 1, 30);
     const interval = 1000 / cps;
-    if (now - lastClick >= interval) {
-      lastClick = now;
-      guard(() => Game.ClickCookie());
-    }
+    const now = Date.now();
+    if (now - lastClick < interval) return;
+    lastClick = now;
+    guard(() => {
+      // Defeat the game's own 20ms rate-limit so every scheduled click counts.
+      Game.lastClick = 0;
+      const amount =
+        typeof Game.computedMouseCps === "number" ? Game.computedMouseCps : 1;
+      Game.ClickCookie(0, amount);
+    });
   }
 
   // ---------------------------------------------------------------- shimmers
@@ -257,8 +277,7 @@
   // the heavier minigame logic runs on slower intervals.
   function fastLoop() {
     if (!settings.masterEnabled || !gameReady()) return;
-    const now = performance.now();
-    tickClick(now);
+    tickClick();
     tickShimmers();
   }
 
