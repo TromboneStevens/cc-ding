@@ -79,12 +79,22 @@
   const log = (...args) => console.log("[CC Auto]", ...args);
 
   function gameReady() {
-    return (
-      typeof window.Game === "object" &&
-      window.Game &&
-      typeof Game.ClickCookie === "function" &&
-      Game.ready
-    );
+    if (
+      typeof window.Game !== "object" ||
+      !window.Game ||
+      typeof Game.ClickCookie !== "function" ||
+      !Game.ready
+    ) {
+      return false;
+    }
+    // Stand down during ascension: the ascend animation (AscendTimer > 0) and
+    // the ascension/reincarnation screen (OnAscend) are transitional states
+    // where the game is mid-reset. The game's own Logic loop pauses here, so we
+    // do too — acting on half-reset state (buildings being wiped, minigames
+    // reloading) is pointless and could misfire. All loops gate on gameReady(),
+    // so this covers every feature at once.
+    if (Game.OnAscend || Game.AscendTimer > 0) return false;
+    return true;
   }
 
   // Safely run a function that touches game internals.
@@ -1895,6 +1905,15 @@
   }
 
   function godzamokLoop() {
+    // If an ascension happens mid-combo, the buildings we "sold" are gone
+    // (Reset wipes them), so drop any pending rebuy state rather than trying to
+    // rebuy nonexistent buildings afterward.
+    try {
+      if (Game.OnAscend || Game.AscendTimer > 0) {
+        gzSold = null;
+        gzState = "idle";
+      }
+    } catch (e) {}
     if (!gameReady()) return;
     // Run even when master is off only to finish a pending rebuy; otherwise gate
     // on master so it doesn't act while automation is disabled.
