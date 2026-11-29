@@ -269,6 +269,17 @@
           </label>
         </div>
         <div class="row">
+          <label class="lbl" for="optimizerMaxWaitSecs">Max wait for best buy</label>
+          <input
+            type="range"
+            id="optimizerMaxWaitSecs"
+            min="0"
+            max="3600"
+            step="60"
+          />
+          <span class="val" id="optimizerMaxWaitSecsVal"></span>
+        </div>
+        <div class="row">
           <span class="lbl">Include upgrades</span>
           <label class="switch">
             <input type="checkbox" id="optimizerBuyUpgrades" />
@@ -325,6 +336,9 @@
         <p class="hint" id="ascensionAdvice"></p>
         <p class="hint">
           Ranks every purchase by payback time (price &divide; extra CpS). With
+          <b>look ahead</b> on, it saves up for the best-value buy instead of
+          spending on a worse one that happens to be affordable &mdash; up to
+          <b>Max wait</b> seconds of CpS away (0 = wait no matter how far). With
           <b>in-game highlight</b> on, the best buy gets a glowing outline in the
           game and a small panel appears bottom-right. A cookie reserve leaves
           some bank untouched so golden "Lucky" payouts aren't starved. Ascension

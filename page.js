@@ -35,6 +35,8 @@
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
     optimizerOverlay: true, // highlight the recommended buy in-game + show a panel
+    optimizerMaxWaitSecs: 1800, // save for the best buy if it's <= this many secs
+    //                             of CpS away (0 = wait indefinitely for it)
 
     // Coordination between the garden and the optimizer (they share one bank).
     //   "gardenFirst"    - optimizer reserves the garden's next seed cost; the
@@ -831,30 +833,50 @@
     // Lookahead: if a strictly better-value buy is almost affordable, don't
     // spend on a worse one now — wait for it. "Almost" = we could afford the
     // better option within the time its own payback would take to matter; we
-    // approximate with: better option affordable within 15s at current CpS.
+    // Lookahead. `best` is the lowest-payback buy overall. If it isn't
+    // affordable yet, the question is whether to save for it or grab an
+    // affordable-but-worse buy in the meantime.
+    //
+    // Rule: save for `best` whenever it has a better (lower) payback than the
+    // best thing we can afford right now — i.e. don't fritter cookies on a
+    // worse-value buy while a better one is within reach. We only override this
+    // and buy the affordable one if `best` is unreasonably far away (more than
+    // `optimizerMaxWaitSecs` of current CpS), so we never stall indefinitely for
+    // something astronomically expensive.
+    //
+    // (The previous version used a fixed 15s "is it close" window, which was far
+    // too short — a big building like a chancemaker is many minutes away, so it
+    // always fell through to buying whatever was affordable. That's the bug.)
     let target = best;
     if (settings.optimizerLookahead && baseCps > 0) {
-      // find the best-payback item that we cannot yet afford but is close
-      const soon = list.filter(
-        (e) => e.payback < Infinity && e.price > spendable
+      const affordableBest = list.find(
+        (e) => e.payback < Infinity && e.price <= spendable
       );
-      if (soon.length) {
-        const nextBest = soon[0]; // best payback among not-yet-affordable
-        const affordableBest = list.find(
-          (e) => e.payback < Infinity && e.price <= spendable
-        );
-        const waitSecs = (nextBest.price - Game.cookies) / baseCps;
-        // If the not-yet-affordable option has a better payback and is <15s
-        // away, prefer to wait (buy nothing) rather than spend on a worse buy.
-        if (
-          (!affordableBest || nextBest.payback < affordableBest.payback) &&
-          waitSecs <= 15
-        ) {
-          target = null; // hold
+      const bestAffordable = best.price <= spendable;
+
+      if (!bestAffordable) {
+        const maxWait = clamp(settings.optimizerMaxWaitSecs, 0, 1000000);
+        const waitSecs = (best.price - Game.cookies) / baseCps;
+        const worthWaiting =
+          !affordableBest || best.payback < affordableBest.payback;
+
+        if (worthWaiting && (maxWait === 0 || waitSecs <= maxWait)) {
+          target = null; // hold: save up for the better-value buy
+          if (window.__ccOptDebug) {
+            console.log(
+              "[CC Auto opt] saving for",
+              best.name,
+              "(" + Math.round(waitSecs) + "s away, payback " +
+                Math.round(best.payback) + "s); holding"
+            );
+          }
         } else if (affordableBest) {
-          target = affordableBest;
+          target = affordableBest; // best is too far off; take the best we can afford
         }
       }
+    } else if (best.price > spendable) {
+      // lookahead off: just wait until we can afford the single best buy
+      target = null;
     }
 
     if (settings.optimizerAction !== "buy") return; // recommend-only: stop here
