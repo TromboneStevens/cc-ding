@@ -151,7 +151,11 @@ The automation calls the game's own API rather than simulating DOM events:
   `upgrade.buy()`. Prestige advice uses `Game.HowMuchPrestige(cookies)`.
 
 Every call into game internals is wrapped so that an unloaded minigame or a
-mid-ascension state is skipped rather than throwing.
+mid-ascension state is skipped rather than throwing. All automation also pauses
+entirely during ascension — the ascend animation and the ascension/reincarnation
+screen (`Game.OnAscend` / `Game.AscendTimer`) — matching the game's own paused
+logic, so nothing acts on half-reset state. The in-game settings panel stays
+usable the whole time; it just doesn't act until you've reincarnated.
 
 ### Why payback time, and what "optimal" means here
 
