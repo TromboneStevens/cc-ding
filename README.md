@@ -79,11 +79,13 @@ has its own toggle so you can mix and match.
   Options:
   - *Action* — "Just recommend" (shows the pick in the popup) or "Auto-buy the
     best".
-  - *Look ahead* — save up for the best-value buy instead of spending on a
-    worse-value one that merely happens to be affordable. It waits for the top
-    pick as long as that pick is within *Max wait* seconds of your current CpS
-    (set 0 to wait no matter how far off it is); only if the best buy is farther
-    away than that does it spend on the best currently-affordable option.
+  - *Look ahead* — governs what to do while the top (gold) pick is still out of
+    reach. The auto-buyer never sits idle: it always buys the best affordable
+    *positive-CpS* item in the meantime (idle cookies earn nothing, and a good
+    cheap upgrade speeds you toward the big one too), while the gold ring keeps
+    pointing at the ultimate best buy. With *Look ahead* on, the one thing it
+    won't do is waste the bank on zero-CpS filler when nothing good is
+    affordable — in that case it banks toward the gold pick instead.
   - *Include upgrades* — rank store upgrades alongside buildings.
   - *Value building achievements* — when scoring a building, if buying the next
     one would unlock an "own N of this building" achievement, the extra CpS that
