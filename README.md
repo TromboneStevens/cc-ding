@@ -163,21 +163,26 @@ but it's a best-value-now engine, not a proof of the globally optimal run.
 - `manifest.json` — Manifest V3 extension definition (Firefox / Gecko).
 - `content.js` — isolated-world bridge: settings + injection + messaging.
 - `page.js` — main-world automation that drives the `Game` object.
-- `popup.html` / `popup.js` — toolbar control panel for all the toggles.
+- `popup.html` / `popup.js` — toolbar popup (a fallback copy of the controls;
+  the main UI is the in-game left-edge tab built by `page.js`).
 - `icons/` — toolbar icons (a golden cookie).
 
 ## Settings
 
-Click the extension's toolbar icon. Flip **Automation ON**, then enable the
-features you want. The popup keeps a simple main view — one toggle per feature
-plus the few sliders worth touching — and tucks the rest behind an **Advanced**
-section with sensible defaults. Settings apply live via `browser.storage.local`;
-you don't need to reload the game page after changing one.
+There are two ways to reach the same settings (they share storage and stay in
+sync):
 
-At the top the popup shows your **true cookies/sec** — your passive CpS
-(including any active frenzies) plus what your auto-clicking is adding — along
-with the current best buy. The same live rate and best-buy pick also appear in
-the in-game overlay panel.
+- **In-game panel (main way)** — a **🍪 CC Auto** tab sits on the left edge of
+  the game page. Click it to slide out a settings panel with **Automation ON**,
+  one toggle per feature, and an **Advanced** section for the rest. The
+  recommendation / live-stats panel sits at the bottom-left.
+- **Toolbar popup** — the extension's toolbar icon opens the same controls, as a
+  fallback.
+
+Both apply live via `browser.storage.local`; no page reload needed, and changes
+in one show up in the other. The panel shows your **true cookies/sec** — passive
+CpS (including active frenzies) plus what your auto-clicking adds — and the
+current best buy.
 
 ## Install (temporary, for testing)
 

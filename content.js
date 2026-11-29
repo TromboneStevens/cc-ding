@@ -90,6 +90,11 @@
       pushSettings();
     } else if (data.type === "CC_AUTO_STATUS") {
       relayStatus(data.status);
+    } else if (data.type === "CC_AUTO_SET" && data.key in DEFAULTS) {
+      // The in-page settings panel changed a setting; persist it. storage's
+      // onChanged below then pushes the updated settings back to the page.
+      settings[data.key] = data.value;
+      browser.storage.local.set({ [data.key]: data.value }).catch(() => {});
     }
   });
 
