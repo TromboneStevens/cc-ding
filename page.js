@@ -1047,30 +1047,33 @@
         ? affordableBest
         : null;
 
-    if (settings.optimizerLookahead && baseCps > 0) {
-      if (!bestAffordable) {
-        const maxWait = clamp(settings.optimizerMaxWaitSecs, 0, 1000000);
-        const waitSecs = (best.price - Game.cookies) / baseCps;
-        const worthWaiting =
-          !affordableBest || best.payback < affordableBest.payback;
-
-        if (worthWaiting && (maxWait === 0 || waitSecs <= maxWait)) {
-          target = null; // hold: save up for the better-value buy
-          if (window.__ccOptDebug) {
-            console.log(
-              "[CC Auto opt] saving for",
-              best.name,
-              "(" + Math.round(waitSecs) + "s away, payback " +
-                Math.round(best.payback) + "s); holding"
-            );
-          }
-        } else if (affordableBest) {
-          target = affordableBest; // best is too far off; take the best we can afford
+    // What to actually BUY now. Idle cookies earn nothing, so by default we buy
+    // the best affordable positive-payback item right now — even while the gold
+    // best buy is still out of reach (a good affordable upgrade accelerates
+    // everything, including reaching that gold buy). The gold ring still points
+    // at the ultimate best as the goal; blue points at what we're buying now.
+    //
+    // The optional "idle-save" behaviour (buy NOTHING and bank cookies for the
+    // gold buy) only kicks in when Look ahead is on AND there's no affordable
+    // positive-payback buy at all — i.e. the only things we could afford are
+    // zero-CpS items we'd rather not waste the bank on. We never sit idle when a
+    // genuinely good affordable buy exists.
+    if (!bestAffordable) {
+      if (affordableBest) {
+        target = affordableBest; // buy the best in-range value now
+      } else if (settings.optimizerLookahead) {
+        // nothing good to afford yet; save toward the gold best buy
+        target = null;
+        if (window.__ccOptDebug) {
+          const waitSecs = baseCps > 0 ? (best.price - Game.cookies) / baseCps : Infinity;
+          console.log(
+            "[CC Auto opt] saving for", best.name,
+            "(" + Math.round(waitSecs) + "s away); nothing good affordable yet"
+          );
         }
+      } else {
+        target = null; // lookahead off: just wait for the single best buy
       }
-    } else if (best.price > spendable) {
-      // lookahead off: just wait until we can afford the single best buy
-      target = null;
     }
 
     // Remember the chosen target + the garden hold so the fast execute loop can
