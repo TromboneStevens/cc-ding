@@ -814,13 +814,18 @@
     const style = document.createElement("style");
     style.id = "ccAutoOverlayStyle";
     style.textContent =
+      // Outline the whole button box. Buildings (#product<id>) have overflow and
+      // layered backgrounds, so a plain outline can get clipped; we use an inset
+      // box-shadow ring (draws inside the element, can't be clipped away) plus
+      // an outer glow, forced above the element's own layers with z-index.
       "." +
       HILITE_CLASS +
-      "{outline:3px solid #ffd34d !important;outline-offset:-3px;" +
-      "box-shadow:0 0 12px 3px rgba(255,211,77,0.9) !important;" +
+      "{position:relative;z-index:500 !important;" +
+      "outline:3px solid #ffd34d !important;outline-offset:-1px;" +
+      "box-shadow:inset 0 0 0 3px #ffd34d, 0 0 14px 4px rgba(255,211,77,0.85) !important;" +
       "border-radius:4px;animation:ccAutoPulse 1.2s ease-in-out infinite;}" +
-      "@keyframes ccAutoPulse{0%,100%{box-shadow:0 0 8px 2px rgba(255,211,77,0.6);}" +
-      "50%{box-shadow:0 0 16px 5px rgba(255,211,77,1);}}" +
+      "@keyframes ccAutoPulse{0%,100%{box-shadow:inset 0 0 0 3px #ffd34d,0 0 10px 2px rgba(255,211,77,0.55);}" +
+      "50%{box-shadow:inset 0 0 0 3px #ffe17a,0 0 18px 6px rgba(255,211,77,1);}}" +
       "#" +
       OVERLAY_ID +
       "{position:fixed;right:10px;bottom:10px;z-index:2000000;max-width:260px;" +
@@ -839,6 +844,29 @@
     panel.id = OVERLAY_ID;
     panel.style.display = "none";
     document.body.appendChild(panel);
+
+    // Instant refresh: when you click a building or store upgrade, recompute the
+    // recommendation right away so the highlight jumps to the next buy without
+    // waiting for the 1s timer. We listen on the store containers (capture +
+    // bubble) and re-rank on the next microtask, after the game has processed
+    // the purchase. Mouse and touch both covered.
+    const bump = () => {
+      // Defer so the game's own click handler (the actual buy) runs first.
+      setTimeout(() => {
+        if (!settings.optimizer) return;
+        guard(tickOptimizer);
+        updateOverlay();
+      }, 0);
+    };
+    for (const sel of ["products", "upgrades", "toggleUpgrades", "techUpgrades"]) {
+      const el = document.getElementById(sel);
+      if (el) {
+        el.addEventListener("click", bump, true);
+        el.addEventListener("touchend", bump, true);
+      }
+    }
+    // Also catch the big-cookie-driven affordability changes cheaply: nothing
+    // needed here, the 1s timer covers passive income.
   }
 
   let hilitedEl = null;
