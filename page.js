@@ -59,6 +59,13 @@
     godzamokProtectWrinklers: false, // optional: pause combo while wrinklers banked
     //                                  (OFF by default — selling does NOT pop
     //                                  wrinklers, so the combo is safe with them)
+
+    // Auto-Grimoire: cast "Force the Hand of Fate" (summons a random golden
+    // cookie) to chase a combo. Only fires when mana is full and — if
+    // grimoireRequireBuff is on — a CpS boost (Frenzy etc.) is already active,
+    // so the summoned cookie stacks on top for a big combo.
+    grimoire: false,
+    grimoireRequireBuff: true, // only cast while a frenzy/boost is already on
   };
 
   let settings = { ...DEFAULTS };
@@ -1411,6 +1418,73 @@
     gzState = "idle";
   }
 
+  // ----------------------------------------------------------------- grimoire
+  // Auto-cast "Force the Hand of Fate" (Grimoire minigame on Wizard towers).
+  // FtHoF summons a random golden cookie; popping that cookie during an existing
+  // Frenzy stacks a second buff for a big combo. So we cast only when:
+  //   - the Grimoire is unlocked (Wizard tower minigame loaded),
+  //   - mana is full (M.magic >= M.magicM) and covers the spell cost,
+  //   - no golden cookie is already on screen (each one adds +15% backfire),
+  //   - and (if grimoireRequireBuff) a CpS boost is already active.
+  // We auto-pop the summoned cookie via the existing golden-cookie popper.
+  function getGrimoire() {
+    return getMinigame("Wizard tower");
+  }
+
+  // Is a cookie-production boost currently active (Frenzy, Elder frenzy, a
+  // building special, Dragon Harvest, Sugar frenzy, etc.)? Any buff with
+  // multCpS > 1 counts.
+  function cpsBoostActive() {
+    try {
+      for (const name in Game.buffs) {
+        const b = Game.buffs[name];
+        if (b && b.time > 0 && typeof b.multCpS === "number" && b.multCpS > 1) {
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function goldenCookieOnScreen() {
+    try {
+      return (Game.shimmerTypes && Game.shimmerTypes["golden"].n) > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function tickGrimoire() {
+    if (!settings.grimoire) return;
+    const M = getGrimoire();
+    if (!M || typeof M.castSpell !== "function" || !M.spells) return;
+    const spell = M.spells["hand of fate"];
+    if (!spell) return;
+
+    // Mana must be full (and enough for the spell).
+    if (typeof M.magic !== "number" || typeof M.magicM !== "number") return;
+    if (M.magic < M.magicM) return;
+    let cost = 0;
+    try {
+      cost = M.getSpellCost(spell);
+    } catch (e) {}
+    if (M.magic < cost) return;
+
+    // Don't stack the backfire risk: skip if a golden cookie is already up.
+    if (goldenCookieOnScreen()) return;
+
+    // Only chase the combo when a boost is already running (unless disabled).
+    if (settings.grimoireRequireBuff && !cpsBoostActive()) return;
+
+    if (window.__ccGrimoireDebug) {
+      console.log("[CC Auto grimoire] casting Force the Hand of Fate (magic " +
+        Math.round(M.magic) + "/" + Math.round(M.magicM) + ")");
+    }
+    guard(() => M.castSpell(spell));
+    // The summoned golden cookie is handled by the golden-cookie popper (if
+    // enabled); nothing else to do here.
+  }
+
   // ------------------------------------------------------------------ helpers
   function clamp(v, lo, hi) {
     v = Number(v);
@@ -1448,6 +1522,11 @@
     // on master so it doesn't act while automation is disabled.
     if (!settings.masterEnabled && gzState !== "sold") return;
     tickGodzamok();
+  }
+
+  function grimoireLoop() {
+    if (!settings.masterEnabled || !gameReady()) return;
+    tickGrimoire();
   }
 
   function optimizerLoop() {
@@ -1513,6 +1592,7 @@
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
   setInterval(optimizerLoop, 1000); // re-rank + act once a second
   setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows
+  setInterval(grimoireLoop, 1000); // cast FtHoF when conditions line up
 
   // ------------------------------------------------------------- messaging
   window.addEventListener("message", (event) => {

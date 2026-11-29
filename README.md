@@ -62,6 +62,14 @@ has its own toggle so you can mix and match.
     intact while still selling everything else for the Devastation bonus. An
     optional *Pause while wrinklers banked* toggle (off by default) halts the
     combo entirely instead, if you prefer.
+- **Grimoire combo** — for the Grimoire minigame (unlocked by a level-1 Wizard
+  tower). It casts **Force the Hand of Fate** — which summons a random golden
+  cookie — but only when your mana is full *and* a CpS boost (Frenzy, etc.) is
+  already active, so the summoned cookie chains into a combo. It also waits
+  until no golden cookie is already on screen (each one raises the spell's
+  backfire chance). Pair it with *Pop golden cookies* so the summoned cookie
+  gets clicked. The "only cast during a boost" requirement can be turned off in
+  Advanced if you'd rather cast at every full-mana opportunity.
 - **Optimizer (best buys)** — ranks every available building and upgrade by
   *payback time* (price ÷ the extra CpS it would grant) and surfaces the best
   value. It can either just **recommend** the best buy or **auto-buy** it.

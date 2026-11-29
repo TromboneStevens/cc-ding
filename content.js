@@ -45,6 +45,8 @@
     godzamokSellPct: 50,
     godzamokKeepTop: 0,
     godzamokProtectWrinklers: false,
+    grimoire: false,
+    grimoireRequireBuff: true,
   };
 
   let settings = { ...DEFAULTS };
