@@ -24,7 +24,6 @@ const DEFAULTS = {
   optimizerReservePct: 0,
   optimizerBuyUpgrades: true,
   optimizerOverlay: true,
-  optimizerMaxWaitSecs: 1800,
   gardenPriority: "balanced",
   gardenPriorityThreshold: 60,
   godzamok: false,
@@ -63,7 +62,6 @@ const RANGES = [
   "stockBuyBelow",
   "stockSellAbove",
   "optimizerReservePct",
-  "optimizerMaxWaitSecs",
   "gardenPriorityThreshold",
   "godzamokSellPct",
   "godzamokKeepTop",
@@ -78,9 +76,6 @@ function reflectRangeLabels() {
   $("stockBuyBelowVal").textContent = $("stockBuyBelow").value + "%";
   $("stockSellAboveVal").textContent = $("stockSellAbove").value + "%";
   $("optimizerReservePctVal").textContent = $("optimizerReservePct").value + "%";
-  const mw = Number($("optimizerMaxWaitSecs").value);
-  $("optimizerMaxWaitSecsVal").textContent =
-    mw === 0 ? "∞" : mw < 60 ? mw + "s" : Math.round(mw / 60) + "m";
   $("gardenPriorityThresholdVal").textContent =
     $("gardenPriorityThreshold").value + "s";
   $("godzamokSellPctVal").textContent = $("godzamokSellPct").value + "%";
