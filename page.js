@@ -34,6 +34,7 @@
     optimizerLookahead: true, // don't buy a worse option if a better one is near
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
+    optimizerOverlay: true, // highlight the recommended buy in-game + show a panel
   };
 
   let settings = { ...DEFAULTS };
@@ -796,6 +797,133 @@
     }
   }
 
+  // ----------------------------------------------------- optimizer overlay
+  // In-game visuals: a glowing outline on the recommended building/upgrade and
+  // a small floating panel. This reads lastReco directly in the page, so it
+  // works regardless of the popup messaging.
+  const OVERLAY_ID = "ccAutoOverlay";
+  const HILITE_CLASS = "ccAutoHilite";
+  let overlayInited = false;
+
+  function initOverlay() {
+    if (overlayInited) return;
+    overlayInited = true;
+
+    const style = document.createElement("style");
+    style.id = "ccAutoOverlayStyle";
+    style.textContent =
+      "." +
+      HILITE_CLASS +
+      "{outline:3px solid #ffd34d !important;outline-offset:-3px;" +
+      "box-shadow:0 0 12px 3px rgba(255,211,77,0.9) !important;" +
+      "border-radius:4px;animation:ccAutoPulse 1.2s ease-in-out infinite;}" +
+      "@keyframes ccAutoPulse{0%,100%{box-shadow:0 0 8px 2px rgba(255,211,77,0.6);}" +
+      "50%{box-shadow:0 0 16px 5px rgba(255,211,77,1);}}" +
+      "#" +
+      OVERLAY_ID +
+      "{position:fixed;right:10px;bottom:10px;z-index:2000000;max-width:260px;" +
+      "font:12px/1.4 system-ui,sans-serif;background:rgba(32,22,12,0.92);" +
+      "color:#f4e3c6;border:1px solid #d9a441;border-radius:8px;padding:8px 10px;" +
+      "box-shadow:0 2px 10px rgba(0,0,0,0.5);pointer-events:none;}" +
+      "#" +
+      OVERLAY_ID +
+      " b{color:#ffd34d;}" +
+      "#" +
+      OVERLAY_ID +
+      " .ccAutoTitle{font-weight:700;color:#e7b858;margin-bottom:3px;}";
+    document.head.appendChild(style);
+
+    const panel = document.createElement("div");
+    panel.id = OVERLAY_ID;
+    panel.style.display = "none";
+    document.body.appendChild(panel);
+  }
+
+  let hilitedEl = null;
+  function setHilite(el) {
+    if (hilitedEl === el) return;
+    if (hilitedEl) hilitedEl.classList.remove(HILITE_CLASS);
+    if (el) el.classList.add(HILITE_CLASS);
+    hilitedEl = el;
+  }
+
+  // Find the DOM element for a recommendation so we can outline it.
+  function recoElement(reco) {
+    if (!reco || !reco.obj) return null;
+    try {
+      if (reco.kind === "building") {
+        return document.getElementById("product" + reco.obj.id);
+      }
+      if (reco.kind === "upgrade") {
+        // Store upgrades render inside #upgrades with data-id = upgrade id.
+        const store = document.getElementById("upgrades");
+        if (!store) return null;
+        return store.querySelector('[data-id="' + reco.obj.id + '"]');
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function fmtNum(n) {
+    if (n === null || n === undefined || !isFinite(n)) return "?";
+    try {
+      if (typeof Beautify === "function") return Beautify(Math.round(n));
+    } catch (e) {}
+    return String(Math.round(n));
+  }
+
+  function fmtSecs(s) {
+    if (s === null || s === undefined || !isFinite(s)) return "no CpS gain";
+    if (s < 60) return Math.round(s) + "s";
+    if (s < 3600) return Math.round(s / 60) + "m";
+    if (s < 86400) return (s / 3600).toFixed(1) + "h";
+    return (s / 86400).toFixed(1) + "d";
+  }
+
+  function updateOverlay() {
+    if (!settings.optimizer || !settings.optimizerOverlay) {
+      // tear down visuals when off
+      setHilite(null);
+      const p = document.getElementById(OVERLAY_ID);
+      if (p) p.style.display = "none";
+      return;
+    }
+    initOverlay();
+    const panel = document.getElementById(OVERLAY_ID);
+    if (!panel) return;
+
+    const reco = lastReco;
+    const el = recoElement(reco);
+    setHilite(el);
+
+    if (!reco) {
+      panel.style.display = "block";
+      panel.innerHTML =
+        '<div class="ccAutoTitle">🍪 Best buy</div>No recommendation yet.';
+      return;
+    }
+    const asc = ascensionAdvice();
+    const mode = settings.optimizerAction === "buy" ? "auto-buying" : "recommended";
+    panel.style.display = "block";
+    panel.innerHTML =
+      '<div class="ccAutoTitle">🍪 Best buy (' +
+      mode +
+      ")</div>" +
+      "<b>" +
+      reco.name +
+      "</b> <span style='opacity:.7'>(" +
+      reco.kind +
+      ")</span><br>cost " +
+      fmtNum(reco.price) +
+      " &middot; pays back in " +
+      fmtSecs(reco.payback === Infinity ? null : reco.payback) +
+      (asc && asc.gain > 0
+        ? "<br><span style='opacity:.8'>Ascend now: +" +
+          fmtNum(asc.gain) +
+          " prestige</span>"
+        : "");
+  }
+
   // ------------------------------------------------------------------ helpers
   function clamp(v, lo, hi) {
     v = Number(v);
@@ -828,8 +956,12 @@
   }
 
   function optimizerLoop() {
-    if (!settings.masterEnabled || !gameReady()) return;
+    if (!settings.masterEnabled || !gameReady()) {
+      updateOverlay(); // still tear the overlay down if we're disabled
+      return;
+    }
     tickOptimizer();
+    updateOverlay();
     // Push the current recommendation + ascension advice to the popup.
     const reco = lastReco
       ? {
@@ -839,6 +971,9 @@
           payback: lastReco.payback === Infinity ? null : Math.round(lastReco.payback),
         }
       : null;
+    if (window.__ccOptDebug) {
+      console.log("[CC Auto opt]", reco ? reco.name + " payback " + reco.payback : "no reco");
+    }
     window.postMessage(
       {
         source: "cc-auto-page",

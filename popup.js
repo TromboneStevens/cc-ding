@@ -22,6 +22,7 @@ const DEFAULTS = {
   optimizerLookahead: true,
   optimizerReservePct: 0,
   optimizerBuyUpgrades: true,
+  optimizerOverlay: true,
 };
 
 // Which control type each setting uses.
@@ -36,6 +37,7 @@ const CHECKBOXES = [
   "optimizer",
   "optimizerLookahead",
   "optimizerBuyUpgrades",
+  "optimizerOverlay",
 ];
 const RANGES = [
   "clicksPerSecond",

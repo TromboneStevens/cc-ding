@@ -36,6 +36,7 @@
     optimizerLookahead: true,
     optimizerReservePct: 0,
     optimizerBuyUpgrades: true,
+    optimizerOverlay: true,
   };
 
   let settings = { ...DEFAULTS };
