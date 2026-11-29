@@ -394,6 +394,21 @@
 
   function tileUnlocked(farm, x, y) {
     if (x < 0 || x > 5 || y < 0 || y > 5) return false;
+    // Prefer computing from plotLimits + the building level directly, which is
+    // the same data the game uses, rather than trusting a possibly-stale cached
+    // result. plotLimits[level-1] = [xMin, yMin, xMax, yMax] (max exclusive).
+    try {
+      if (farm.plotLimits && farm.parent) {
+        const lvl = Math.max(
+          1,
+          Math.min(farm.plotLimits.length, farm.parent.level || 1)
+        );
+        const lim = farm.plotLimits[lvl - 1];
+        if (lim) {
+          return x >= lim[0] && x < lim[2] && y >= lim[1] && y < lim[3];
+        }
+      }
+    } catch (e) {}
     if (typeof farm.isTileUnlocked === "function") return !!farm.isTileUnlocked(x, y);
     return true; // fallback: assume full plot
   }
@@ -486,8 +501,13 @@
       }
     }
 
-    // Fill plant cells with parents. For a cross, alternate the two parents so
-    // every gap touches both; for self/spawn, use the single parent.
+    // Fill plant cells with parents. For a cross, assign the two parents by
+    // COLUMN parity (parent A on even x, parent B on odd x) rather than by scan
+    // index. On the checkerboard, each empty gap cell's horizontal neighbours
+    // are plant cells in adjacent columns — so with column-based assignment
+    // every gap sits between the two different parents and the mutation can
+    // occur. (The old index-based A,B,A alternation left some gaps touching only
+    // one parent, especially on non-square plots like the level-2 3x2 garden.)
     for (let i = 0; i < plantCells.length; i++) {
       const [x, y] = plantCells[i];
       const existing = plantKey(farm, x, y);
@@ -495,7 +515,7 @@
       if (recipe.type === "spawn") {
         want = null; // weeds spawn on their own; just keep cells empty
       } else if (recipe.type === "cross") {
-        want = parentKeys[i % parentKeys.length];
+        want = parentKeys[x % parentKeys.length];
       } else {
         want = parentKeys[0];
       }
@@ -596,6 +616,18 @@
     const canAct =
       typeof farm.useTool === "function" || typeof farm.clickTile === "function";
     if (!canAct) return;
+
+    if (window.__ccGardenDebug) {
+      const cells = [];
+      eachTile(farm, (x, y) => cells.push(x + "," + y));
+      const lvl = farm.parent ? farm.parent.level : "?";
+      gdbg(
+        "farm level",
+        lvl,
+        "| unlocked tiles (" + cells.length + "):",
+        cells.join("  ")
+      );
+    }
 
     if (settings.gardenMode === "bakeberry") {
       gardenReserve = computeGardenReserve(farm, "bakeberry", null);
