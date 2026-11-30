@@ -7,21 +7,23 @@ const ext = typeof browser !== "undefined" ? browser : chrome;
 const DEFAULTS = {
   masterEnabled: false,
   autoClick: false,
-  clicksPerSecond: 15,
+  clicksPerSecond: 50,
   autoGolden: true,
-  autoWrath: false,
-  goldenDelayMs: 300,
+  autoWrath: true,
+  goldenDelayMs: 0,
   autoLump: true,
   autoStock: false,
   stockBuyBelow: 15,
   stockSellAbove: 85,
   stockAutoBroker: false,
   stockBrokerTarget: 162,
+  autoSeason: true,
+  seasonMaxSwitches: 30,
   autoGarden: false,
-  gardenMode: "goldenclover",
+  gardenMode: "unlock",
   gardenSoil: "auto",
   optimizer: false,
-  optimizerAction: "recommend",
+  optimizerAction: "buy",
   optimizerLookahead: true,
   optimizerReservePct: 0,
   optimizerBuyUpgrades: true,
@@ -31,7 +33,7 @@ const DEFAULTS = {
   gardenPriority: "balanced",
   gardenPriorityThreshold: 60,
   godzamok: false,
-  godzamokSellPct: 50,
+  godzamokSellPct: 90,
   godzamokKeepTop: 0,
   godzamokProtectWrinklers: false,
   grimoire: false,
@@ -49,6 +51,7 @@ const CHECKBOXES = [
   "autoLump",
   "autoStock",
   "stockAutoBroker",
+  "autoSeason",
   "autoGarden",
   "optimizer",
   "optimizerLookahead",
@@ -72,8 +75,25 @@ const RANGES = [
   "gardenPriorityThreshold",
   "godzamokSellPct",
   "godzamokKeepTop",
+  "seasonMaxSwitches",
 ];
 const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority", "gardenSoil", "stockBrokerTarget"];
+
+// Bots the "Enable all bots" button flips on (plus the master switch). Keep in
+// sync with the in-game panel's BOT_TOGGLES.
+const BOT_TOGGLES = [
+  "autoClick",
+  "autoGolden",
+  "autoWrath",
+  "autoLump",
+  "autoStock",
+  "stockAutoBroker",
+  "autoSeason",
+  "autoGarden",
+  "optimizer",
+  "godzamok",
+  "grimoire",
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -89,6 +109,7 @@ function reflectRangeLabels() {
     $("gardenPriorityThreshold").value + "s";
   $("godzamokSellPctVal").textContent = $("godzamokSellPct").value + "%";
   $("godzamokKeepTopVal").textContent = $("godzamokKeepTop").value;
+  $("seasonMaxSwitchesVal").textContent = $("seasonMaxSwitches").value;
   // The threshold slider only matters in "balanced" mode.
   const row = $("gardenPriorityThresholdRow");
   if (row) row.style.display = $("gardenPriority").value === "balanced" ? "" : "none";
@@ -195,6 +216,25 @@ function save(key, value) {
 }
 
 function wire() {
+  // One-click "Enable all bots": master on + every bot toggle on. Persists each
+  // via storage and reflects the checkboxes immediately.
+  const allBtn = $("enableAllBots");
+  if (allBtn) {
+    allBtn.addEventListener("click", () => {
+      save("masterEnabled", true);
+      $("masterEnabled").checked = true;
+      for (const id of BOT_TOGGLES) {
+        save(id, true);
+        if ($(id)) $(id).checked = true;
+      }
+      reflectMasterState();
+      reflectGodzamokGuard();
+      const prev = allBtn.textContent;
+      allBtn.textContent = "✓ All bots on";
+      setTimeout(() => (allBtn.textContent = prev), 1500);
+    });
+  }
+
   for (const id of CHECKBOXES) {
     $(id).addEventListener("change", () => {
       save(id, $(id).checked);

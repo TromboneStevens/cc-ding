@@ -16,11 +16,11 @@
     masterEnabled: false,
 
     autoClick: false,
-    clicksPerSecond: 15,
+    clicksPerSecond: 50, // default to the game's hard cap (set-and-forget)
 
     autoGolden: true,
-    autoWrath: false, // red (wrath) cookies: off by default, they can be bad
-    goldenDelayMs: 300,
+    autoWrath: true, // pop red (wrath) cookies too by default
+    goldenDelayMs: 0, // pop instantly by default
 
     autoLump: true,
 
@@ -30,12 +30,15 @@
     stockAutoBroker: false, // auto-hire Stockbrokers (cuts stock-buy overhead)
     stockBrokerTarget: 162, // target broker count: 59 ≈ <1% overhead, 162 = shown 0%
 
+    autoSeason: true, // autonomous season grinder (needs the Season switcher)
+    seasonMaxSwitches: 30, // per-ascension safety cap on season switches
+
     autoGarden: false,
-    gardenMode: "goldenclover", // "goldenclover" | "bakeberry" | "unlock"
+    gardenMode: "unlock", // "goldenclover" | "bakeberry" | "unlock"
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
 
     optimizer: false,
-    optimizerAction: "recommend", // "recommend" | "buy"
+    optimizerAction: "buy", // "recommend" | "buy" (default: auto-buy)
     optimizerLookahead: true,
     optimizerReservePct: 0,
     optimizerBuyUpgrades: true,
@@ -45,7 +48,7 @@
     gardenPriority: "balanced", // "gardenFirst" | "buildingsFirst" | "balanced"
     gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
     godzamok: false,
-    godzamokSellPct: 50,
+    godzamokSellPct: 90,
     godzamokKeepTop: 0,
     godzamokProtectWrinklers: false,
     grimoire: false,

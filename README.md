@@ -8,10 +8,21 @@ tends the Garden minigame — all configurable from a toolbar popup.
 > This is a cheat-style helper for a single-player idle game. Use it on your own
 > save.
 
+## Quick start (set and forget)
+
+Open the **🍪 CC Auto** tab (left edge of the game) or the toolbar popup and
+click **Enable all bots**. That flips on the master switch and every bot at
+once, each with sensible defaults (auto-click at the 50/s cap, golden + wrath
+cookies popped instantly, auto-buy on, garden set to unlock all seeds, Godzamok
+selling 90%, stock + brokers + season grinder on). Nothing else needs touching —
+every individual knob is tucked under the collapsed **Advanced** section if you
+ever want it.
+
 ## Features
 
 Everything is gated behind a master **Automation ON** switch, and each feature
-has its own toggle so you can mix and match.
+has its own toggle so you can mix and match. Most people just press **Enable all
+bots** and leave it.
 
 - **Auto-click the big cookie** — adjustable 1–30 clicks/second.
 - **Golden cookies** — pops golden cookies (and reindeer) automatically, with a
@@ -31,6 +42,24 @@ has its own toggle so you can mix and match.
   past the game's own cap (`ceil(highest grandmas this run / 10 + grandma
   level)`) and never below the optimizer's cookie reserve, so hiring can't
   starve building purchases. Off by default.
+- **Seasons (autonomous grinder)** — needs the **Season switcher** heavenly
+  upgrade (bought during ascension); it's a no-op without it. Each season
+  (Christmas, Halloween, Valentine's, Easter) drops *permanent* upgrades that
+  raise CpS forever; Business Day has no drops so it's skipped. The grinder
+  follows the wiki's season-grinding guide fully hands-off:
+  - It measures how many of each season's drops you still need (from the game's
+    own drop pools and counters).
+  - It **stays** in a season while that season still has uncollected drops —
+    switching mid-grind is wasteful because *every* switch permanently raises
+    the price of all future switches by 50% (cost is `unbuffed CpS × 60 ×
+    1.5^switches`).
+  - It only **switches** when the current season is exhausted, picking the
+    season with the most remaining drops, and only if the biscuit is affordable
+    within your cookie reserve.
+  - It **stops** once every season's drops are collected. Drops reset on
+    ascension, so it re-engages automatically next run.
+  - A *Max season switches* safeguard caps switches per ascension so the
+    exponential switch cost can never run away. On by default.
 - **Garden (Farm minigame)** — three modes:
   - *Unlock all seeds* — a self-driving crossbreeder. It reads which seeds you
     currently have unlocked and your plot size, picks the next plant whose

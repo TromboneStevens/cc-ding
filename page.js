@@ -16,10 +16,10 @@
   const DEFAULTS = {
     masterEnabled: false,
     autoClick: false,
-    clicksPerSecond: 15,
+    clicksPerSecond: 50, // default to the game's hard cap (set-and-forget)
     autoGolden: true,
-    autoWrath: false,
-    goldenDelayMs: 300,
+    autoWrath: true, // pop red (wrath) cookies too by default
+    goldenDelayMs: 0, // pop instantly by default
     autoLump: true,
     autoStock: false,
     stockBuyBelow: 15,
@@ -33,14 +33,19 @@
     // the game allows, up to this".
     stockAutoBroker: false,
     stockBrokerTarget: 162, // 0 = none; 59 ≈ <1% overhead; 162 = shown 0%
+    // Autonomous season grinder: switches seasons to collect each one's
+    // permanent upgrade drops, following the wiki grind, then stops when done.
+    // Needs the "Season switcher" heavenly upgrade; no-op without it.
+    autoSeason: true,
+    seasonMaxSwitches: 30, // per-ascension safety cap on switches (cost rises 50%/switch)
     autoGarden: false,
-    gardenMode: "goldenclover",
+    gardenMode: "unlock", // default to the self-driving seed crossbreeder
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
 
     // Optimizer: ranks every building + upgrade by payback time (price divided
     // by the extra CpS it grants) and acts on the best value.
     optimizer: false,
-    optimizerAction: "recommend", // "recommend" | "buy"
+    optimizerAction: "buy", // default to auto-buy (set-and-forget bot)
     optimizerLookahead: true, // don't buy a worse option if a better one is near
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
@@ -72,7 +77,7 @@
     // and Godzamok is slotted, sell buildings to stack the Devastation click
     // bonus, then rebuy them when the combo ends.
     godzamok: false,
-    godzamokSellPct: 50, // % of each building to sell during the combo (max 90)
+    godzamokSellPct: 90, // % of each building to sell during the combo (max 90)
     godzamokKeepTop: 0, // leave this many of your most expensive building TYPES unsold
     godzamokProtectWrinklers: false, // optional: pause combo while wrinklers banked
     //                                  (OFF by default — selling does NOT pop
@@ -366,6 +371,187 @@
         });
         sdbg((ok ? "SOLD " : "sell FAILED ") + good.symbol + " @" + price.toFixed(1) + " stock=" + good.stock);
       }
+    }
+  }
+
+  // ------------------------------------------------------------------ seasons
+  // Autonomous season grinder. Seasons (Christmas/Halloween/Valentine's/Easter/
+  // Business Day) each drop PERMANENT upgrades (festive hats, reindeer cookies,
+  // spooky cookies, heart biscuits, eggs) that raise CpS forever. The Season
+  // Switcher heavenly upgrade unlocks the five "biscuit" toggle upgrades that
+  // force a season for 24h. Verified against main.js:
+  //   Game.season            - current season key ('' | christmas | halloween |
+  //                            valentines | fools | easter)
+  //   Game.seasons[key]      - { name, trigger }  (trigger = biscuit name)
+  //   Game.seasonUses        - switches this ascension; biscuit price is
+  //                            1e9 + unbuffedCps*60*1.5^seasonUses, so each
+  //                            switch makes the NEXT one 50% pricier.
+  //   drop pools + counters  - Game.santaDrops/reindeerDrops/halloweenDrops/
+  //                            heartDrops/easterEggs (arrays) and
+  //                            Game.GetHowMany{Santa,Reindeer,Halloween,Heart}
+  //                            Drops()/GetHowManyEggs() (owned counts).
+  //
+  // Strategy (follows the wiki's season-grinding guide, fully hands-off):
+  //   * Only a season with UNCOLLECTED drops is worth being in. We compute each
+  //     season's remaining = poolSize - owned.
+  //   * Business Day ('fools') has NO permanent drops (it's a buff season), so
+  //     the grinder never switches to it.
+  //   * DON'T THRASH: if the CURRENT season still has remaining drops, stay —
+  //     switching mid-grind wastes a switch and permanently raises the price of
+  //     all future switches. Only switch when the current season is exhausted
+  //     (or no season is active).
+  //   * When switching, pick the season with the most remaining drops (ties in
+  //     wiki order). Buy its biscuit only if affordable within the cookie
+  //     reserve, and never exceed seasonMaxSwitches (a runaway-cost safety).
+  //   * When ALL seasons are complete, stop (nothing left to grind). Drops reset
+  //     on ascension, so it re-engages automatically next run.
+  function ssdbg(...args) {
+    if (window.__ccSeasonDebug || window.__ccOptDebug)
+      console.log("[CC Auto season]", ...args);
+  }
+
+  // Seasons that yield permanent drops, each with the drop pools to measure and
+  // its biscuit trigger. Ordered by the wiki's recommended grind priority.
+  const SEASON_GRIND = [
+    {
+      key: "valentines",
+      trigger: "Lovesick biscuit",
+      pools: [["heartDrops", "GetHowManyHeartDrops"]],
+    },
+    {
+      key: "christmas",
+      trigger: "Festive biscuit",
+      pools: [
+        ["santaDrops", "GetHowManySantaDrops"],
+        ["reindeerDrops", "GetHowManyReindeerDrops"],
+      ],
+    },
+    {
+      key: "easter",
+      trigger: "Bunny biscuit",
+      pools: [["easterEggs", "GetHowManyEggs"]],
+    },
+    {
+      key: "halloween",
+      trigger: "Ghostly biscuit",
+      pools: [["halloweenDrops", "GetHowManyHalloweenDrops"]],
+    },
+    // 'fools' (Business Day) intentionally omitted: no permanent drops.
+  ];
+
+  // Remaining (uncollected) permanent drops for a grind-season entry. Returns a
+  // number, or 0 if the game doesn't expose its pools/counters (so we never act
+  // on missing data).
+  function seasonRemaining(entry) {
+    let remaining = 0;
+    for (const [arrName, fnName] of entry.pools) {
+      const arr = Game[arrName];
+      const fn = Game[fnName];
+      if (!Array.isArray(arr) || typeof fn !== "function") continue;
+      let owned = 0;
+      try {
+        owned = fn() | 0;
+      } catch (e) {
+        owned = 0;
+      }
+      remaining += Math.max(0, arr.length - owned);
+    }
+    return remaining;
+  }
+
+  function tickSeason() {
+    if (!settings.autoSeason) return;
+    // Needs the Season Switcher; without it the biscuits can't be bought.
+    if (typeof Game.Has !== "function" || !Game.Has("Season switcher")) {
+      ssdbg("Season switcher not owned - nothing to do");
+      return;
+    }
+    if (!Game.seasons || !Game.Upgrades) return;
+
+    // Runaway-cost safety: never switch more than the user's cap per ascension.
+    const maxSwitches = Math.max(0, clamp(settings.seasonMaxSwitches, 0, 1000));
+    const used = Game.seasonUses | 0;
+
+    // How much does each grindable season still have to give?
+    const status = SEASON_GRIND.map((e) => ({
+      entry: e,
+      remaining: seasonRemaining(e),
+    }));
+    const current = Game.season || "";
+    const currentInfo = status.find((s) => s.entry.key === current);
+
+    ssdbg(
+      "current=" + (current || "none") +
+        " switches=" + used + "/" + maxSwitches +
+        " | " + status.map((s) => s.entry.key + ":" + s.remaining).join(" ")
+    );
+
+    // If the current season still has uncollected drops, STAY — don't thrash.
+    if (currentInfo && currentInfo.remaining > 0) {
+      ssdbg("staying in " + current + " (" + currentInfo.remaining + " drops left)");
+      return;
+    }
+
+    // Pick the best season to switch to: most remaining drops, wiki order ties.
+    let best = null;
+    for (const s of status) {
+      if (s.remaining <= 0) continue;
+      if (s.entry.key === current) continue; // already here & exhausted
+      if (!best || s.remaining > best.remaining) best = s;
+    }
+
+    if (!best) {
+      ssdbg("all seasons complete this ascension - no switching needed");
+      return;
+    }
+
+    if (used >= maxSwitches) {
+      ssdbg("switch cap reached (" + used + "/" + maxSwitches + "); not switching");
+      return;
+    }
+
+    // Buy the biscuit for `best`, respecting the cookie reserve so we never
+    // starve building purchases. Biscuit price = unbuffed CpS * 60 * 1.5^uses
+    // (+1e9), read straight from the upgrade.
+    const up = Game.Upgrades[best.entry.trigger];
+    if (!up) {
+      ssdbg("biscuit upgrade missing: " + best.entry.trigger);
+      return;
+    }
+    let price = 0;
+    try {
+      price = up.getPrice();
+    } catch (e) {
+      return;
+    }
+    const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
+    const spendable = Game.cookies * (1 - reservePct);
+    if (!(price > 0) || price > spendable) {
+      ssdbg(
+        "want to switch to " + best.entry.key + " (" + best.remaining +
+          " drops) but can't afford biscuit within reserve: price=" +
+          Math.round(price) + " spendable=" + Math.round(spendable)
+      );
+      return;
+    }
+
+    let ok = false;
+    try {
+      if (typeof up.buy === "function") {
+        up.buy();
+        ok = true;
+      } else if (typeof up.click === "function") {
+        up.click();
+        ok = true;
+      }
+    } catch (e) {
+      ssdbg("biscuit buy threw for " + best.entry.trigger, e);
+    }
+    if (ok) {
+      ssdbg(
+        "SWITCHED to " + best.entry.key + " (" + best.remaining +
+          " drops to grind, cost " + Math.round(price) + ", switch #" + (used + 1) + ")"
+      );
     }
   }
 
@@ -1484,25 +1670,44 @@
   // Control schema. type: "toggle" | "range" | "select".
   // range: [min,max,step,suffix]; select: [[value,label],...]. adv:true tucks
   // it under the Advanced section.
-  const UI = [
-    { section: "Clicking" },
-    { k: "autoClick", t: "toggle", label: "Auto-click cookie" },
-    { k: "clicksPerSecond", t: "range", label: "Clicks / sec", r: [1, 50, 1, ""] },
-    { k: "autoGolden", t: "toggle", label: "Pop golden cookies" },
+  // Simplified schema. The visible panel is deliberately tiny: a master switch
+  // and an "Enable all bots" button (added in initPanel) are all you normally
+  // touch. Every individual knob lives under the collapsed "Advanced" section,
+  // pre-set to sensible defaults, so a set-and-forget user never has to look at
+  // them — but they remain fully editable for anyone who wants to.
+  //
+  // The list of bot toggles the "Enable all bots" button flips on. Keeping it
+  // here (next to the schema) so it stays in sync if bots are added/removed.
+  const BOT_TOGGLES = [
+    "autoClick",
+    "autoGolden",
+    "autoWrath",
+    "autoLump",
+    "autoStock",
+    "stockAutoBroker",
+    "autoSeason",
+    "autoGarden",
+    "optimizer",
+    "godzamok",
+    "grimoire",
+  ];
 
-    { section: "Auto-buy" },
-    { k: "optimizer", t: "toggle", label: "Buy best value" },
+  const UI = [
+    { section: "Advanced", adv: true },
+    { k: "autoClick", t: "toggle", label: "Auto-click cookie", adv: true },
+    { k: "clicksPerSecond", t: "range", label: "Clicks / sec", r: [1, 50, 1, ""], adv: true },
+    { k: "autoGolden", t: "toggle", label: "Pop golden cookies", adv: true },
+    { k: "optimizer", t: "toggle", label: "Buy best value", adv: true },
     {
       k: "optimizerAction",
       t: "select",
-      label: "Mode",
+      label: "Auto-buy mode",
       o: [["recommend", "Highlight only"], ["buy", "Auto-buy"]],
+      adv: true,
     },
-    { k: "autoLump", t: "toggle", label: "Harvest sugar lumps" },
-
-    { section: "Minigames" },
-    { k: "autoStock", t: "toggle", label: "Stock market" },
-    { k: "autoGarden", t: "toggle", label: "Garden" },
+    { k: "autoLump", t: "toggle", label: "Harvest sugar lumps", adv: true },
+    { k: "autoStock", t: "toggle", label: "Stock market", adv: true },
+    { k: "autoGarden", t: "toggle", label: "Garden", adv: true },
     {
       k: "gardenMode",
       t: "select",
@@ -1512,11 +1717,10 @@
         ["goldenclover", "Golden clover"],
         ["bakeberry", "Bakeberry"],
       ],
+      adv: true,
     },
-    { k: "godzamok", t: "toggle", label: "Godzamok combo" },
-    { k: "grimoire", t: "toggle", label: "Grimoire combo" },
-
-    { section: "Advanced", adv: true },
+    { k: "godzamok", t: "toggle", label: "Godzamok combo", adv: true },
+    { k: "grimoire", t: "toggle", label: "Grimoire combo", adv: true },
     { k: "autoWrath", t: "toggle", label: "Pop red (wrath) cookies", adv: true },
     { k: "goldenDelayMs", t: "range", label: "Golden pop delay", r: [0, 3000, 100, "ms"], adv: true },
     { k: "optimizerOverlay", t: "toggle", label: "In-game highlight", adv: true },
@@ -1560,6 +1764,8 @@
       ],
       adv: true,
     },
+    { k: "autoSeason", t: "toggle", label: "Auto-grind seasons", adv: true },
+    { k: "seasonMaxSwitches", t: "range", label: "Max season switches", r: [0, 100, 5, ""], adv: true },
     { k: "godzamokSellPct", t: "range", label: "Godzamok sell %", r: [10, 90, 10, "%"], adv: true },
     { k: "godzamokKeepTop", t: "range", label: "Keep top buildings", r: [0, 10, 1, ""], adv: true },
     { k: "godzamokProtectWrinklers", t: "toggle", label: "Godzamok: pause on wrinklers", adv: true },
@@ -1590,7 +1796,11 @@
       "#" + PANEL_ID + " .ccMaster{background:#3a2a18;border:1px solid #52412b;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-weight:700;}" +
       "#" + PANEL_ID + " .ccClose{position:absolute;right:10px;top:10px;cursor:pointer;opacity:0.7;font-size:16px;}" +
       "#" + PANEL_ID + " .ccAdv{color:#e7b858;cursor:pointer;margin-top:10px;user-select:none;font-weight:600;}" +
-      "#" + PANEL_ID + " .ccCheck{width:38px;height:20px;}"
+      "#" + PANEL_ID + " .ccCheck{width:38px;height:20px;}" +
+      "#" + PANEL_ID + " .ccAllBtn{background:#d9a441;color:#2b1d10;font-weight:700;text-align:center;" +
+      "padding:10px;border-radius:8px;cursor:pointer;user-select:none;margin-bottom:6px;}" +
+      "#" + PANEL_ID + " .ccAllBtn:hover{background:#e7b858;}" +
+      "#" + PANEL_ID + " .ccHint{font-size:11px;opacity:0.6;margin-bottom:4px;}"
     );
   }
 
@@ -1678,6 +1888,31 @@
     master.appendChild(mLabel);
     master.appendChild(mInput);
     panel.appendChild(master);
+
+    // One-click "Enable all bots": turns on the master switch plus every bot
+    // toggle, so the set-and-forget user just clicks this once. Each bot keeps
+    // its own default (clicks=50, delay=0, godzamok sell=90%, auto-buy, garden=
+    // unlock, etc.), so this is all most people ever need to press.
+    const allBtn = document.createElement("div");
+    allBtn.className = "ccAllBtn";
+    allBtn.textContent = "▶ Enable all bots";
+    allBtn.addEventListener("click", () => {
+      setSetting("masterEnabled", true);
+      for (const k of BOT_TOGGLES) setSetting(k, true);
+      // Reflect immediately in the panel without waiting for the storage echo.
+      refreshPanelControls();
+      const m = document.querySelector("#" + PANEL_ID + " .ccMaster input");
+      if (m) m.checked = true;
+      allBtn.textContent = "✓ All bots on";
+      setTimeout(() => (allBtn.textContent = "▶ Enable all bots"), 1500);
+    });
+    panel.appendChild(allBtn);
+
+    // A one-line hint so it's obvious nothing else needs touching.
+    const hint = document.createElement("div");
+    hint.className = "ccHint";
+    hint.textContent = "That's it — everything else is pre-tuned under Advanced.";
+    panel.appendChild(hint);
 
     // Build rows; Advanced rows go into a hidden container toggled by a header.
     let advWrap = null;
@@ -2293,6 +2528,11 @@
     tickGarden();
   }
 
+  function seasonLoop() {
+    if (!settings.masterEnabled || !gameReady()) return;
+    tickSeason();
+  }
+
   function godzamokLoop() {
     // If an ascension happens mid-combo, the buildings we "sold" are gone
     // (Reset wipes them), so drop any pending rebuy state rather than trying to
@@ -2407,6 +2647,7 @@
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 3 * 1000); // check the market every few seconds
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
+  setInterval(seasonLoop, 10 * 1000); // seasons change infrequently (24h each)
   setInterval(optimizerLoop, 1000); // re-rank (expensive) once a second
   setInterval(buyLoop, 100); // buy the chosen target the instant it's affordable
   setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows
