@@ -61,12 +61,63 @@ node sweep.js     # gap distribution across 72 small provable instances
   aggressive reinvestment is hard to beat, and the "horizon-aware" variant I
   built as a supposed improvement consistently underperformed the current logic.
 
+## Golden cookies + clicking (golden.js)
+
+`golden.js` adds the income streams the building-only model omitted: golden
+cookies (Lucky, Frenzy, Building Special, Click Frenzy) and a constant click
+rate (default 50/s). It's a separate layer — it does not modify `economy.js`.
+Mechanics (spawn interval, effect multipliers/durations, Lucky payout formula)
+are transcribed from the Cookie Clicker wiki (content rephrased for licensing
+compliance): https://cookieclicker.wiki.gg/wiki/Golden_Cookie
+
+Golden cookies are stochastic, so it Monte-Carlo samples the real skewed spawn
+distribution and averages over many seeds.
+
+```
+node golden-run.js          # breakdown of each income stream over 1 hour
+node golden-sensitivity.js  # how the totals move with click value / rate / Grimoire
+```
+
+### Findings (assuming Lucky day + Serendipity + Get lucky; 100 min CpS banked)
+
+- **Golden cookies alone (0 clicks/s) ≈ 6.8× passive income.** Frenzy uptime is
+  high with these upgrades (~50%), so the average passive CpS multiplier is ~4×,
+  and Lucky payouts add a comparable chunk. This number is robust — it needs no
+  click assumption.
+- **Constant 50 clicks/s adds a lot, but how much depends on click value.** With
+  a mid-game click worth ~1% of CpS, total reaches ~16× passive; the sensitivity
+  table spans ~8× to ~53× across plausible click values. Reported as a range
+  because this assumption varies a lot between saves.
+- **Combos are the whole game once the Grimoire is involved.** Natural Frenzy +
+  Click Frenzy overlaps are rare (~0.3/hr), contributing via the ~45% "click
+  combo" share only because each is enormous. But the extension's Grimoire
+  feature *summons* Click Frenzy on demand (~1 per Frenzy → ~12 combos/hr),
+  which pushes total income to **~246× passive**, of which **~96% is the
+  click-combo term**.
+
+### Why this matters for the optimizer question
+
+The building-only analysis found the payback-greedy buyer near-optimal on
+*purchase ordering*. The golden/clicking model shows that purchase ordering is a
+small part of total income once combos are on: when ~96% of cookies come from
+Frenzy × Click Frenzy click-combos, what matters most is **combo execution**
+(clicking during the overlap, Grimoire timing, keeping a bank for Lucky), not
+which building is bought next. So:
+
+- In a **pure-idle** run (no clicking, no Grimoire), the buyer's near-optimal
+  ordering is close to the whole story, and golden cookies add a steady ~7×
+  that the buyer doesn't need to reason about.
+- In an **active combo** run, the dominant lever is the combo machinery the
+  extension already has (auto-click + golden pop + Grimoire + Godzamok), and the
+  buyer's ordering is second-order. The optimizer not valuing CpS by its effect
+  on combo payouts is a real gap, but it's dwarfed by whether combos happen
+  at all.
+
 ## Caveats
 
-- The economy omits golden-cookie combos, which are the dominant income source
-  in skilled play and which the optimizer does **not** reason about. That remains
-  the most likely place real-game performance diverges from "optimal" — it's a
-  modeling gap here, not something these numbers measure.
-- The provable-optimum evidence is on *small* instances (that's what's
-  exhaustively solvable). The full-hour `run.js` numbers compare strategies to
-  each other, not to a proven optimum.
+- The provable-optimum evidence (verify/sweep) is on *small* building-only
+  instances. The full-hour `run.js` numbers compare strategies to each other.
+- The golden model assumes the three core golden-cookie upgrades are owned and a
+  100-minute bank; it omits dragon auras, seasons, Godzamok, and wrinklers. The
+  click-value-per-CpS fraction is the single most sensitive input, so clicking
+  results are given as a range, not one number.
