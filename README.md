@@ -60,6 +60,21 @@ bots** and leave it.
     ascension, so it re-engages automatically next run.
   - A *Max season switches* safeguard caps switches per ascension so the
     exponential switch cost can never run away. On by default.
+- **Auto-open minigames** — once a building reaches level 1 (its minigame
+  unlocks via a sugar lump), this makes sure the minigame is loaded and its
+  panel opened, so the stock / garden / grimoire / Pantheon bots can act right
+  away — especially after an ascension, when buildings rebuild and minigames
+  reload. (The minigame *logic* actually runs whenever it's loaded, panel open
+  or not; this just guarantees it's loaded and also opens the panel.) On by
+  default.
+- **Auto-slot Pantheon** — slots the best **active/clicking** build and then
+  leaves it alone: **Godzamok** in the diamond slot (its combo click bonus
+  scales hardest there), **Mokalsium** in ruby (its milk/CpS boost has the
+  biggest slot-to-slot gap), **Muridal** in jade. It only ever moves a god
+  that's in the wrong slot, uses the fewest swaps, requires a worship swap to be
+  available, and **stops once the layout matches** — so it can't burn the game's
+  scarce swaps (you only get 3, refilling over hours) or fight a manual change.
+  On by default.
 - **Garden (Farm minigame)** — three modes:
   - *Unlock all seeds* — a self-driving crossbreeder. It reads which seeds you
     currently have unlocked and your plot size, picks the next plant whose

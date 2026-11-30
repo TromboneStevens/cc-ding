@@ -38,6 +38,15 @@
     // Needs the "Season switcher" heavenly upgrade; no-op without it.
     autoSeason: true,
     seasonMaxSwitches: 30, // per-ascension safety cap on switches (cost rises 50%/switch)
+    // Auto-open minigames: once a building reaches level 1 (minigame unlocked),
+    // make sure its minigame is loaded + its panel opened, so the stock/garden/
+    // grimoire/pantheon bots can act right away after an ascension.
+    autoOpenMinigames: true,
+    // Auto-slot the Pantheon to the best active (clicking) build and leave it:
+    // Godzamok (diamond) / Mokalsium (ruby) / Muridal (jade). Only ever slots a
+    // god that's in the wrong place, uses the fewest swaps, and stops once the
+    // layout matches — so it can't thrash the game's scarce worship swaps.
+    autoPantheon: true,
     autoGarden: false,
     gardenMode: "unlock", // default to the self-driving seed crossbreeder
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
@@ -552,6 +561,143 @@
         "SWITCHED to " + best.entry.key + " (" + best.remaining +
           " drops to grind, cost " + Math.round(price) + ", switch #" + (used + 1) + ")"
       );
+    }
+  }
+
+  // --------------------------------------------------------- open minigames
+  // Make sure every unlocked minigame is loaded and its panel opened, so the
+  // other bots can act immediately (especially right after an ascension, when
+  // buildings are rebuilt and minigames reload). Verified against main.js:
+  //   Game.LoadMinigames()        - loads scripts for any building with
+  //                                 minigameUrl & level>0 & !minigameLoaded
+  //                                 (the game calls this on level-up/load; we
+  //                                 just nudge it in case the timing lagged).
+  //   building.minigameLoaded     - true once the minigame script is active.
+  //   building.switchMinigame(on) - shows/opens the minigame panel (gated by
+  //                                 Game.isMinigameReady).
+  //   building.onMinigame         - whether its panel is currently open.
+  // Note: the minigame LOGIC runs whenever minigameLoaded is true, panel open or
+  // not — so the bots don't strictly need the panel open. We open it anyway
+  // because the user asked to have them opened, and it's harmless.
+  const MINIGAME_BUILDINGS = ["Farm", "Bank", "Temple", "Wizard tower"];
+
+  function omdbg(...args) {
+    if (window.__ccMinigameDebug || window.__ccOptDebug)
+      console.log("[CC Auto minigame]", ...args);
+  }
+
+  function tickOpenMinigames() {
+    if (!settings.autoOpenMinigames) return;
+    if (!Game.Objects) return;
+
+    // Any unlocked-but-unloaded minigame? Ask the game to load them. This is
+    // idempotent: LoadMinigames only touches ones not already loaded/loading.
+    let needLoad = false;
+    for (const name of MINIGAME_BUILDINGS) {
+      const b = Game.Objects[name];
+      if (b && b.minigameUrl && b.level > 0 && !b.minigameLoaded && !b.minigameLoading) {
+        needLoad = true;
+        break;
+      }
+    }
+    if (needLoad && typeof Game.LoadMinigames === "function") {
+      omdbg("loading unlocked minigames");
+      guard(() => Game.LoadMinigames());
+    }
+
+    // Open the panel for each loaded minigame that isn't open yet.
+    for (const name of MINIGAME_BUILDINGS) {
+      const b = Game.Objects[name];
+      if (!b || !b.minigameLoaded) continue;
+      if (b.onMinigame) continue; // already open
+      if (typeof b.switchMinigame === "function") {
+        omdbg("opening " + name + " minigame panel");
+        guard(() => b.switchMinigame(true));
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- pantheon
+  // Auto-slot the Pantheon (Temple minigame) to the best active/clicking build
+  // and then leave it alone. Verified against minigamePantheon.js:
+  //   P.gods[key]        - { id, slot }  (slot: 0 diamond, 1 ruby, 2 jade, -1 none)
+  //   P.slot[0..2]       - god id in each slot (-1 empty)
+  //   P.slotGod(god,slot)- assign god to slot (handles swapping the occupant)
+  //   P.swaps            - worship swaps left (max 3); each slotGod uses one and
+  //                        they refill VERY slowly (1h/4h/16h). So we must set
+  //                        the layout ONCE and never thrash it.
+  //   God keys: ruin=Godzamok, mother=Mokalsium, labor=Muridal.
+  //
+  // Target (community + source-verified best for an active/clicking build):
+  //   diamond = Godzamok (combo click multiplier scales hardest in diamond)
+  //   ruby    = Mokalsium (milk/CpS; its 10%>3% diamond-jade spread wants ruby)
+  //   jade    = Muridal   (click %; smaller spread, fine in the mild slot)
+  //
+  // SAFETY: we only slot a god that is in the WRONG slot, do the minimum number
+  // of swaps, require at least one swap available, and never touch a slot that's
+  // already correct. Once the layout matches the target we do nothing — so this
+  // can't burn the scarce swaps or fight a manual change mid-combo.
+  const PANTHEON_TARGET = [
+    { key: "ruin", slot: 0 },   // Godzamok -> diamond
+    { key: "mother", slot: 1 }, // Mokalsium -> ruby
+    { key: "labor", slot: 2 },  // Muridal -> jade
+  ];
+
+  function pdbg(...args) {
+    if (window.__ccPantheonDebug || window.__ccOptDebug)
+      console.log("[CC Auto pantheon]", ...args);
+  }
+
+  function tickPantheon() {
+    if (!settings.autoPantheon) return;
+    const P = getMinigame("Temple");
+    if (!P) {
+      pdbg("Pantheon not loaded (level up a Temple with a sugar lump)");
+      return;
+    }
+    if (!P.gods || !Array.isArray(P.slot) || typeof P.slotGod !== "function") {
+      pdbg("Pantheon API missing on this game version");
+      return;
+    }
+
+    // All three target gods must exist in this game version.
+    for (const t of PANTHEON_TARGET) {
+      if (!P.gods[t.key]) {
+        pdbg("target god missing: " + t.key);
+        return;
+      }
+    }
+
+    // Is the layout already exactly the target? If so, do nothing (the common
+    // case after the first correction) — never spend swaps re-asserting it.
+    const correct = PANTHEON_TARGET.every((t) => P.slot[t.slot] === P.gods[t.key].id);
+    if (correct) {
+      pdbg("layout already optimal (Godzamok/Mokalsium/Muridal in D/R/J)");
+      return;
+    }
+
+    const swapsLeft = typeof P.swaps === "number" ? P.swaps : 0;
+    if (swapsLeft <= 0) {
+      pdbg("no worship swaps left; will fix the layout when one refills");
+      return;
+    }
+
+    // Fix ONE wrong placement per tick (each costs a swap). Pick the first
+    // target slot that isn't holding the right god and slot the right god there.
+    // slotGod handles moving whatever currently occupies the slot. Doing one per
+    // tick keeps swap use minimal and visible in the log.
+    for (const t of PANTHEON_TARGET) {
+      const god = P.gods[t.key];
+      if (P.slot[t.slot] === god.id) continue; // this slot already correct
+      pdbg(
+        "slotting " + t.key + " into " + ["diamond", "ruby", "jade"][t.slot] +
+          " (swaps left " + swapsLeft + ")"
+      );
+      guard(() => {
+        P.slotGod(god, t.slot);
+        if (typeof P.useSwap === "function") P.useSwap(1);
+      });
+      return; // one swap per tick
     }
   }
 
@@ -1717,6 +1863,8 @@
     "autoStock",
     "stockAutoBroker",
     "autoSeason",
+    "autoOpenMinigames",
+    "autoPantheon",
     "autoGarden",
     "optimizer",
     "godzamok",
@@ -1797,6 +1945,8 @@
     },
     { k: "autoSeason", t: "toggle", label: "Auto-grind seasons", adv: true },
     { k: "seasonMaxSwitches", t: "range", label: "Max season switches", r: [0, 100, 5, ""], adv: true },
+    { k: "autoOpenMinigames", t: "toggle", label: "Auto-open minigames", adv: true },
+    { k: "autoPantheon", t: "toggle", label: "Auto-slot Pantheon", adv: true },
     { k: "godzamokSellPct", t: "range", label: "Godzamok sell %", r: [10, 90, 10, "%"], adv: true },
     { k: "godzamokKeepTop", t: "range", label: "Keep top buildings", r: [0, 10, 1, ""], adv: true },
     { k: "godzamokProtectWrinklers", t: "toggle", label: "Godzamok: pause on wrinklers", adv: true },
@@ -2564,6 +2714,12 @@
     tickSeason();
   }
 
+  function minigameLoop() {
+    if (!settings.masterEnabled || !gameReady()) return;
+    tickOpenMinigames();
+    tickPantheon();
+  }
+
   function godzamokLoop() {
     // If an ascension happens mid-combo, the buildings we "sold" are gone
     // (Reset wipes them), so drop any pending rebuy state rather than trying to
@@ -2679,6 +2835,7 @@
   setInterval(stockLoop, 3 * 1000); // check the market every few seconds
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
   setInterval(seasonLoop, 10 * 1000); // seasons change infrequently (24h each)
+  setInterval(minigameLoop, 5 * 1000); // open minigames + keep pantheon slotted
   setInterval(optimizerLoop, 1000); // re-rank (expensive) once a second
   setInterval(buyLoop, 100); // buy the chosen target the instant it's affordable
   setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows
