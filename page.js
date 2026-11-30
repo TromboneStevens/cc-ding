@@ -847,45 +847,63 @@
   // multipliers. This nudges the optimizer toward purchases that bag an
   // achievement. Everything is restored afterward.
   function buildingMarginalCps(b, baseCps) {
-    let delta = 0;
-    let achApplied = null;
-    const prevMilk = Game.milkProgress;
-    const prevOwned = Game.AchievementsOwned;
+    // PRECISION: do NOT compute this as (CalculateGains after +1) - baseCps.
+    // Late game both totals are enormous (e.g. 6e20) and one building's extra
+    // CpS is tiny by comparison, so the subtraction of two near-equal huge
+    // floats rounds to 0 — which made every building look like zero gain and
+    // the optimizer refuse to buy anything ("affordableBest=none"). Instead we
+    // read the building's OWN per-unit contribution directly from the game's
+    // stored values, which has no cancellation.
+    //
+    // The game computes: me.storedCps = per-unit CpS (incl. its level), and
+    // Game.cookiesPs includes sum(amount*storedCps) * Game.globalCpsMult. So one
+    // more unit adds ~ storedCps * globalCpsMult. (Second-order synergy effects
+    // from the extra building are negligible for ranking.)
+    let marginal = 0;
     try {
-      b.amount++;
-      if (settings.optimizerAchievements) {
-        const hit = buildingCountAchievementAt(b, b.amount);
-        if (hit) {
-          achApplied = hit.ach;
-          achApplied.won = 1;
-          Game.AchievementsOwned = (Game.AchievementsOwned || 0) + 1;
-          // Milk scales with achievements owned (milkProgress = owned/25); mirror
-          // the game's own formula so CalculateGains sees the boosted milk.
-          Game.milkProgress = Game.AchievementsOwned / 25;
-        }
-      }
-      const after = recalcCps();
-      // restore
-      if (achApplied) {
-        achApplied.won = 0;
-        Game.AchievementsOwned = prevOwned;
-        Game.milkProgress = prevMilk;
-      }
-      b.amount--;
-      recalcCps();
-      delta = after - baseCps;
+      const perUnit =
+        typeof b.storedCps === "number"
+          ? b.storedCps
+          : typeof b.cps === "function"
+          ? b.cps(b)
+          : 0;
+      const mult = typeof Game.globalCpsMult === "number" ? Game.globalCpsMult : 1;
+      marginal = perUnit * mult;
     } catch (e) {
-      try {
-        if (achApplied) {
-          achApplied.won = 0;
+      marginal = 0;
+    }
+
+    // Achievement bonus: if buying the next one crosses an "own N" achievement,
+    // add the CpS the extra milk/Kitten multiplier would grant. This part is a
+    // multiplier on the WHOLE CpS, so it's large enough to measure safely via a
+    // single simulated recalc (bump milk, recalc, compare to baseCps).
+    if (settings.optimizerAchievements) {
+      const hit = buildingCountAchievementAt(b, b.amount + 1);
+      if (hit) {
+        const prevMilk = Game.milkProgress;
+        const prevOwned = Game.AchievementsOwned;
+        try {
+          hit.ach.won = 1;
+          Game.AchievementsOwned = (Game.AchievementsOwned || 0) + 1;
+          Game.milkProgress = Game.AchievementsOwned / 25;
+          const after = recalcCps();
+          hit.ach.won = 0;
           Game.AchievementsOwned = prevOwned;
           Game.milkProgress = prevMilk;
+          recalcCps();
+          const achBonus = after - baseCps; // milk multiplier delta (large, safe)
+          if (achBonus > 0) marginal += achBonus;
+        } catch (e) {
+          try {
+            hit.ach.won = 0;
+            Game.AchievementsOwned = prevOwned;
+            Game.milkProgress = prevMilk;
+            recalcCps();
+          } catch (e2) {}
         }
-        b.amount = Math.max(0, b.amount);
-        recalcCps();
-      } catch (e2) {}
+      }
     }
-    return delta;
+    return marginal;
   }
 
   // Marginal CpS of an upgrade. Most CpS-relevant upgrades are multipliers or
@@ -944,13 +962,13 @@
       }
     }
 
-    // Upgrades currently in the store (unlocked, affordable-or-not, not bought).
-    // We only consider cookie-affordable upgrades (pool !== 'prestige'/'tech'
-    // debug) that the store would show.
-    if (settings.optimizerBuyUpgrades && Game.UpgradesById) {
-      for (const u of Object.values(Game.UpgradesById)) {
+    // Upgrades: only the handful the store is actually showing right now
+    // (Game.UpgradesInStore), NOT the whole 700+ catalog — each candidate costs
+    // two CalculateGains() passes, so scanning the full list every rank is pure
+    // waste (and heavy late-game). The store list is the correct candidate set.
+    if (settings.optimizerBuyUpgrades && Array.isArray(Game.UpgradesInStore)) {
+      for (const u of Game.UpgradesInStore) {
         if (!u || u.bought) continue;
-        if (!u.unlocked) continue;
         if (u.pool === "prestige" || u.pool === "debug" || u.pool === "toggle") continue;
         if (u.priceLumps > 0) continue; // lump-priced, not cookie-priced
         let price;
@@ -976,6 +994,19 @@
 
     // Best payback first; Infinity (no CpS gain) sinks to the end.
     out.sort((a, b) => a.payback - b.payback);
+    if (window.__ccOptDebug) {
+      const r = (n) =>
+        n === Infinity ? "∞" : typeof Beautify === "function" ? Beautify(Math.round(n)) : Math.round(n);
+      const top = out
+        .slice(0, 6)
+        .map((e) => e.name + "[dcps=" + r(e.dcps) + " pay=" + r(e.payback) + "]")
+        .join("  ");
+      const affordableCount = out.filter((e) => e.payback < Infinity).length;
+      console.log(
+        "[CC Auto opt] ranked " + out.length + " items, " + affordableCount +
+          " with CpS gain | baseCps=" + r(baseCps) + " | top: " + top
+      );
+    }
     return { baseCps, list: out };
   }
 
