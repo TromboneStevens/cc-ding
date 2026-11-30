@@ -568,8 +568,10 @@
   //   farm.isTileUnlocked(x,y): whether that tile exists at the current level.
   //   farm.plotLimits[level-1] = [xMin,yMin,xMax,yMax] (xMax/yMax exclusive).
   //   farm.soil: current soil id. Soil is changed by clicking #gardenSoil-<id>.
-  // Soil ids: 0 dirt, 1 fertilizer (fast grow/spread), 2 clay (more mutations),
-  // 3 pebbles (plants may unlock on death), 4 woodchips (slow aging).
+  // Soil ids: 0 dirt, 1 fertilizer (fast grow/spread), 2 clay (+25% effect, max
+  // mutation among early soils), 3 pebbles (plants may unlock on death), 4
+  // woodchips (3x spread/mutation + 3x faster ticks; needs 300 farms; best for
+  // unlocking seeds).
   const SOIL = { dirt: 0, fertilizer: 1, clay: 2, pebbles: 3, woodchips: 4 };
 
   // Plant ids used by the "boost" convenience modes.
@@ -766,6 +768,33 @@
     if (!choice || choice === "auto") return defaultSoilId;
     if (choice in SOIL) return SOIL[choice];
     return defaultSoilId;
+  }
+
+  // Is a soil id currently USABLE? The game gates each soil behind owning a
+  // certain number of Farms (soil.req, checked against farm.parent.amount in
+  // the game's own click handler). We read req straight from the game so we
+  // never hardcode the threshold (wood chips = 300 farms at time of writing).
+  function soilUsable(farm, soilId) {
+    try {
+      const soil = farm.soilsById && farm.soilsById[soilId];
+      const farms = farm.parent ? farm.parent.amount : 0;
+      if (!soil) return false;
+      const req = typeof soil.req === "number" ? soil.req : 0;
+      return farms >= req;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Best soil for the unlock crossbreeder. Wood chips makes plants spread and
+  // mutate 3x as often AND ticks 3x faster (5 min vs clay's 15), so it's much
+  // faster for hunting new seeds — the whole point of unlock mode. Its -75%
+  // passive-effect penalty is irrelevant here (we're not harvesting for CpS),
+  // and its 3x-faster aging is already handled (we replant parents just before
+  // they wither). But it needs 300 Farms, so fall back to clay (the max-
+  // mutation soil available earlier) when wood chips isn't usable yet.
+  function bestUnlockSoil(farm) {
+    return soilUsable(farm, SOIL.woodchips) ? SOIL.woodchips : SOIL.clay;
   }
 
   function tileUnlocked(farm, x, y) {
@@ -1054,9 +1083,11 @@
       farm.soil
     );
     // Soil choice: weeds (meddleweed) spawn from empty fertilizer soil, so
-    // default to fertilizer for spawn recipes and clay (max mutation) otherwise.
-    // The user's gardenSoil setting overrides this when it isn't "auto".
-    const defaultSoil = target.recipe.type === "spawn" ? SOIL.fertilizer : SOIL.clay;
+    // default to fertilizer for spawn recipes. For breeding recipes use the
+    // best mutation soil available — wood chips once you own 300 Farms, else
+    // clay. The user's gardenSoil setting overrides this when it isn't "auto".
+    const defaultSoil =
+      target.recipe.type === "spawn" ? SOIL.fertilizer : bestUnlockSoil(farm);
     changeSoil(farm, resolveSoil(defaultSoil));
     // First bank any mature target mutations / clear mature junk, then (re)lay
     // out the parents for the current target.
