@@ -217,27 +217,64 @@
   // Bank minigame. Each good has: val (current price), stock (shares held),
   // id, mode. The market ceiling scales with bank level. We buy low and
   // sell high relative to that ceiling, using the user's thresholds.
+  function sdbg(...args) {
+    if (window.__ccStockDebug || window.__ccOptDebug)
+      console.log("[CC Auto stock]", ...args);
+  }
+
   function tickStock() {
     if (!settings.autoStock) return;
     const S = getMinigame("Bank");
-    if (!S || !S.goodsById || typeof S.buyGood !== "function") return;
+    if (!S) {
+      sdbg("Bank minigame not loaded (level up a Bank with a sugar lump)");
+      return;
+    }
+    if (!S.goodsById || typeof S.buyGood !== "function") {
+      sdbg("Bank minigame present but API missing");
+      return;
+    }
 
     const level = (S.parent && S.parent.level) || 1;
     const ceiling = 100 + (level - 1) * 3;
     const buyBelow = (ceiling * clamp(settings.stockBuyBelow, 0, 100)) / 100;
     const sellAbove = (ceiling * clamp(settings.stockSellAbove, 0, 100)) / 100;
+    sdbg(
+      "tick: level=" + level + " ceiling=" + Math.round(ceiling) +
+        " buyBelow=" + buyBelow.toFixed(1) + " sellAbove=" + sellAbove.toFixed(1) +
+        " cookies=" + (typeof Beautify === "function" ? Beautify(Math.round(Game.cookies)) : Math.round(Game.cookies))
+    );
 
     for (const good of S.goodsById) {
       if (!good) continue;
-      const price = good.val;
-      guard(() => {
-        if (price <= buyBelow) {
-          const room = S.getGoodMaxStock(good) - good.stock;
-          if (room > 0) S.buyGood(good.id, room);
-        } else if (price >= sellAbove && good.stock > 0) {
-          S.sellGood(good.id, good.stock);
+      const price = good.val; // stock value (same units as the ceiling)
+      const room = S.getGoodMaxStock(good) - good.stock;
+      if (price <= buyBelow) {
+        if (room <= 0) {
+          sdbg(good.symbol + " @" + price.toFixed(1) + " want to BUY but warehouse full");
+          continue;
         }
-      });
+        // The game's cost is cookiesPsRawHighest * val * overhead per share; let
+        // buyGood figure out how many we can afford via its 10000 sentinel
+        // (buy as many as cookies allow, capped to room). This is why a cheap
+        // stock may still not be bought: each share costs cookiesPsRawHighest *
+        // val cookies, which can exceed your bank early in an ascension.
+        let ok = false;
+        guard(() => {
+          ok = S.buyGood(good.id, 10000); // 10000 = "buy as many as affordable"
+        });
+        sdbg(
+          (ok ? "BOUGHT " : "buy FAILED ") + good.symbol + " @" + price.toFixed(1) +
+            (ok ? "" : " (last=" + good.last + " stock=" + good.stock +
+              " rawCpsHigh=" + (typeof Beautify === "function" ? Beautify(Math.round(Game.cookiesPsRawHighest || 0)) : Math.round(Game.cookiesPsRawHighest || 0)) +
+              " — likely can't afford a share yet, or sold this tick)")
+        );
+      } else if (price >= sellAbove && good.stock > 0) {
+        let ok = false;
+        guard(() => {
+          ok = S.sellGood(good.id, good.stock);
+        });
+        sdbg((ok ? "SOLD " : "sell FAILED ") + good.symbol + " @" + price.toFixed(1) + " stock=" + good.stock);
+      }
     }
   }
 
@@ -2195,7 +2232,7 @@
 
   setInterval(fastLoop, 1000 / 60); // ~60 Hz; tickClick catches up to 50 CPS
   setInterval(slowLoop, 1000); // lumps + housekeeping
-  setInterval(stockLoop, 60 * 1000); // trade once a minute (one tick/good)
+  setInterval(stockLoop, 3 * 1000); // check the market every few seconds
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
   setInterval(optimizerLoop, 1000); // re-rank (expensive) once a second
   setInterval(buyLoop, 100); // buy the chosen target the instant it's affordable
@@ -2238,6 +2275,7 @@
     window.__ccGardenDebug = on;
     window.__ccGodzamokDebug = on;
     window.__ccGrimoireDebug = on;
+    window.__ccStockDebug = on;
     if (on) console.log("[CC Auto] debug logging ON");
   }
 
