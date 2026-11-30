@@ -8,10 +8,21 @@ tends the Garden minigame — all configurable from a toolbar popup.
 > This is a cheat-style helper for a single-player idle game. Use it on your own
 > save.
 
+## Quick start (set and forget)
+
+Open the **🍪 CC Auto** tab (left edge of the game) or the toolbar popup and
+click **Enable all bots**. That flips on the master switch and every bot at
+once, each with sensible defaults (auto-click at the 50/s cap, golden + wrath
+cookies popped instantly, auto-buy on, garden set to unlock all seeds, Godzamok
+selling 90%, stock + brokers + season grinder on). Nothing else needs touching —
+every individual knob is tucked under the collapsed **Advanced** section if you
+ever want it.
+
 ## Features
 
 Everything is gated behind a master **Automation ON** switch, and each feature
-has its own toggle so you can mix and match.
+has its own toggle so you can mix and match. Most people just press **Enable all
+bots** and leave it.
 
 - **Auto-click the big cookie** — adjustable 1–30 clicks/second.
 - **Golden cookies** — pops golden cookies (and reindeer) automatically, with a
