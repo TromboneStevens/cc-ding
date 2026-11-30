@@ -77,10 +77,13 @@ bots** and leave it.
     cookie boost.
   - *Harvest matured only* — leaves the plot alone except to harvest matured,
     already-unlocked crops (useful while hunting mutations manually).
-  - *Soil* — a separate setting. *Auto* picks per mode (clay for unlocking,
-    fertilizer for weed spawns) and re-asserts the choice every garden tick so
-    it can't get stuck on the wrong soil; or force *Fertilizer* (fastest
-    growth), *Clay* (most mutations), *Wood chips* (slow aging), or *Dirt*.
+  - *Soil* — a separate setting. *Auto* picks per mode and re-asserts the
+    choice every garden tick so it can't get stuck on the wrong soil: for the
+    unlock crossbreeder it uses **Wood chips** once you own 300 Farms (3× the
+    spread/mutation rate and 3× faster ticks — the fastest way to breed new
+    seeds), falling back to **Clay** (most mutations among the earlier soils)
+    before then; fertilizer for weed-spawn recipes. Or force *Fertilizer*
+    (fastest growth), *Clay*, *Wood chips*, or *Dirt* yourself.
 - **Godzamok combo** — for the Godzamok ("ruin") Pantheon deity. When a **Click
   frenzy** or **Dragonflight** buff is active, it sells buildings to stack the
   Devastation clicking bonus (each building sold adds flat click power, so more
