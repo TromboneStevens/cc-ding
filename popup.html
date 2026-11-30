@@ -76,6 +76,20 @@
         font-weight: 700;
         font-size: 14px;
       }
+      #enableAllBots {
+        display: block;
+        width: 100%;
+        background: #d9a441;
+        color: #2b1d10;
+        font: 700 14px system-ui, sans-serif;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px;
+        cursor: pointer;
+      }
+      #enableAllBots:hover {
+        background: #e7b858;
+      }
       /* iOS-style switch: a <label> wrapping the hidden checkbox. */
       .switch {
         position: relative;
@@ -183,6 +197,12 @@
         </label>
       </div>
     </div>
+
+    <button id="enableAllBots" type="button">▶ Enable all bots</button>
+    <p class="note" style="opacity:.6;margin:4px 0 10px;">
+      One click turns everything on with sensible defaults. Everything else is
+      tucked away below — you never need to touch it.
+    </p>
 
     <div id="statusBox">
       <div id="statusRate">Enable automation to see live stats.</div>

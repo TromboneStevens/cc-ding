@@ -16,10 +16,10 @@
   const DEFAULTS = {
     masterEnabled: false,
     autoClick: false,
-    clicksPerSecond: 15,
+    clicksPerSecond: 50, // default to the game's hard cap (set-and-forget)
     autoGolden: true,
-    autoWrath: false,
-    goldenDelayMs: 300,
+    autoWrath: true, // pop red (wrath) cookies too by default
+    goldenDelayMs: 0, // pop instantly by default
     autoLump: true,
     autoStock: false,
     stockBuyBelow: 15,
@@ -39,13 +39,13 @@
     autoSeason: true,
     seasonMaxSwitches: 30, // per-ascension safety cap on switches (cost rises 50%/switch)
     autoGarden: false,
-    gardenMode: "goldenclover",
+    gardenMode: "unlock", // default to the self-driving seed crossbreeder
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
 
     // Optimizer: ranks every building + upgrade by payback time (price divided
     // by the extra CpS it grants) and acts on the best value.
     optimizer: false,
-    optimizerAction: "recommend", // "recommend" | "buy"
+    optimizerAction: "buy", // default to auto-buy (set-and-forget bot)
     optimizerLookahead: true, // don't buy a worse option if a better one is near
     optimizerReservePct: 0, // keep this % of cookies in the bank (golden-cookie safe)
     optimizerBuyUpgrades: true, // include upgrades in the ranking, not just buildings
@@ -77,7 +77,7 @@
     // and Godzamok is slotted, sell buildings to stack the Devastation click
     // bonus, then rebuy them when the combo ends.
     godzamok: false,
-    godzamokSellPct: 50, // % of each building to sell during the combo (max 90)
+    godzamokSellPct: 90, // % of each building to sell during the combo (max 90)
     godzamokKeepTop: 0, // leave this many of your most expensive building TYPES unsold
     godzamokProtectWrinklers: false, // optional: pause combo while wrinklers banked
     //                                  (OFF by default — selling does NOT pop
@@ -1670,25 +1670,44 @@
   // Control schema. type: "toggle" | "range" | "select".
   // range: [min,max,step,suffix]; select: [[value,label],...]. adv:true tucks
   // it under the Advanced section.
-  const UI = [
-    { section: "Clicking" },
-    { k: "autoClick", t: "toggle", label: "Auto-click cookie" },
-    { k: "clicksPerSecond", t: "range", label: "Clicks / sec", r: [1, 50, 1, ""] },
-    { k: "autoGolden", t: "toggle", label: "Pop golden cookies" },
+  // Simplified schema. The visible panel is deliberately tiny: a master switch
+  // and an "Enable all bots" button (added in initPanel) are all you normally
+  // touch. Every individual knob lives under the collapsed "Advanced" section,
+  // pre-set to sensible defaults, so a set-and-forget user never has to look at
+  // them — but they remain fully editable for anyone who wants to.
+  //
+  // The list of bot toggles the "Enable all bots" button flips on. Keeping it
+  // here (next to the schema) so it stays in sync if bots are added/removed.
+  const BOT_TOGGLES = [
+    "autoClick",
+    "autoGolden",
+    "autoWrath",
+    "autoLump",
+    "autoStock",
+    "stockAutoBroker",
+    "autoSeason",
+    "autoGarden",
+    "optimizer",
+    "godzamok",
+    "grimoire",
+  ];
 
-    { section: "Auto-buy" },
-    { k: "optimizer", t: "toggle", label: "Buy best value" },
+  const UI = [
+    { section: "Advanced", adv: true },
+    { k: "autoClick", t: "toggle", label: "Auto-click cookie", adv: true },
+    { k: "clicksPerSecond", t: "range", label: "Clicks / sec", r: [1, 50, 1, ""], adv: true },
+    { k: "autoGolden", t: "toggle", label: "Pop golden cookies", adv: true },
+    { k: "optimizer", t: "toggle", label: "Buy best value", adv: true },
     {
       k: "optimizerAction",
       t: "select",
-      label: "Mode",
+      label: "Auto-buy mode",
       o: [["recommend", "Highlight only"], ["buy", "Auto-buy"]],
+      adv: true,
     },
-    { k: "autoLump", t: "toggle", label: "Harvest sugar lumps" },
-
-    { section: "Minigames" },
-    { k: "autoStock", t: "toggle", label: "Stock market" },
-    { k: "autoGarden", t: "toggle", label: "Garden" },
+    { k: "autoLump", t: "toggle", label: "Harvest sugar lumps", adv: true },
+    { k: "autoStock", t: "toggle", label: "Stock market", adv: true },
+    { k: "autoGarden", t: "toggle", label: "Garden", adv: true },
     {
       k: "gardenMode",
       t: "select",
@@ -1698,11 +1717,10 @@
         ["goldenclover", "Golden clover"],
         ["bakeberry", "Bakeberry"],
       ],
+      adv: true,
     },
-    { k: "godzamok", t: "toggle", label: "Godzamok combo" },
-    { k: "grimoire", t: "toggle", label: "Grimoire combo" },
-
-    { section: "Advanced", adv: true },
+    { k: "godzamok", t: "toggle", label: "Godzamok combo", adv: true },
+    { k: "grimoire", t: "toggle", label: "Grimoire combo", adv: true },
     { k: "autoWrath", t: "toggle", label: "Pop red (wrath) cookies", adv: true },
     { k: "goldenDelayMs", t: "range", label: "Golden pop delay", r: [0, 3000, 100, "ms"], adv: true },
     { k: "optimizerOverlay", t: "toggle", label: "In-game highlight", adv: true },
@@ -1778,7 +1796,11 @@
       "#" + PANEL_ID + " .ccMaster{background:#3a2a18;border:1px solid #52412b;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-weight:700;}" +
       "#" + PANEL_ID + " .ccClose{position:absolute;right:10px;top:10px;cursor:pointer;opacity:0.7;font-size:16px;}" +
       "#" + PANEL_ID + " .ccAdv{color:#e7b858;cursor:pointer;margin-top:10px;user-select:none;font-weight:600;}" +
-      "#" + PANEL_ID + " .ccCheck{width:38px;height:20px;}"
+      "#" + PANEL_ID + " .ccCheck{width:38px;height:20px;}" +
+      "#" + PANEL_ID + " .ccAllBtn{background:#d9a441;color:#2b1d10;font-weight:700;text-align:center;" +
+      "padding:10px;border-radius:8px;cursor:pointer;user-select:none;margin-bottom:6px;}" +
+      "#" + PANEL_ID + " .ccAllBtn:hover{background:#e7b858;}" +
+      "#" + PANEL_ID + " .ccHint{font-size:11px;opacity:0.6;margin-bottom:4px;}"
     );
   }
 
@@ -1866,6 +1888,31 @@
     master.appendChild(mLabel);
     master.appendChild(mInput);
     panel.appendChild(master);
+
+    // One-click "Enable all bots": turns on the master switch plus every bot
+    // toggle, so the set-and-forget user just clicks this once. Each bot keeps
+    // its own default (clicks=50, delay=0, godzamok sell=90%, auto-buy, garden=
+    // unlock, etc.), so this is all most people ever need to press.
+    const allBtn = document.createElement("div");
+    allBtn.className = "ccAllBtn";
+    allBtn.textContent = "▶ Enable all bots";
+    allBtn.addEventListener("click", () => {
+      setSetting("masterEnabled", true);
+      for (const k of BOT_TOGGLES) setSetting(k, true);
+      // Reflect immediately in the panel without waiting for the storage echo.
+      refreshPanelControls();
+      const m = document.querySelector("#" + PANEL_ID + " .ccMaster input");
+      if (m) m.checked = true;
+      allBtn.textContent = "✓ All bots on";
+      setTimeout(() => (allBtn.textContent = "▶ Enable all bots"), 1500);
+    });
+    panel.appendChild(allBtn);
+
+    // A one-line hint so it's obvious nothing else needs touching.
+    const hint = document.createElement("div");
+    hint.className = "ccHint";
+    hint.textContent = "That's it — everything else is pre-tuned under Advanced.";
+    panel.appendChild(hint);
 
     // Build rows; Advanced rows go into a hidden container toggled by a header.
     let advWrap = null;
