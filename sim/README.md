@@ -113,10 +113,54 @@ which building is bought next. So:
   on combo payouts is a real gap, but it's dwarfed by whether combos happen
   at all.
 
+## End-to-end: the buyer inside the combo economy (integrated.js)
+
+`integrated.js` runs the **actual extension buyer** (`strategies.js::currentStrategy`)
+and the golden-cookie/combo mechanics on **one shared bank**, so purchases,
+Frenzy/Click-Frenzy combos, Grimoire summoning, Godzamok sells, and Lucky
+payouts all interact. `reserve-sweep.js` uses it to answer the practical
+question: *in active-combo play, does the cookie-reserve knob help the buyer?*
+
+```
+node reserve-sweep.js   # sweep reserve % for the real buyer, in the combo economy
+```
+
+### Finding — and a correction to earlier advice
+
+**In active-combo play, 0% reserve wins; any reserve hurts.** Across natural-
+only, Grimoire, and Grimoire+Godzamok setups, raising the reserve monotonically
+*lowered* total income (−19% at 5%, down to −97% at 75%), and it hurt more with
+more combos.
+
+Why: Lucky pays `min(15% of bank, 900 × CpS) + 13`. Checking which arm binds, the
+**bank arm (`15% × bank`) binds the whole run** — Lucky is limited by how few
+cookies sit in the bank. So a reserve *does* raise each Lucky... but spending
+aggressively instead raises **CpS**, which (a) lifts the `900 × CpS` ceiling, (b)
+makes every Frenzy/combo bigger, and (c) grows the bank faster anyway. That
+CpS-growth effect dwarfs the direct bank-size effect, so hoarding is a net loss.
+
+This **reverses the "turn the reserve up" suggestion** from the plain-English
+analysis. The reserve knob is only worth using to smooth out *variance* / protect
+a specific manual Lucky, not to maximize total income — and for a hands-off bot
+chasing throughput, leave it at 0%.
+
+### What this says about the buyer in active-combo play
+
+The real buyer, run end-to-end in the combo economy, does the right thing with
+**no reserve**: it spends to grow CpS, which is what maximizes both combo size
+and Lucky. Its known blind spot (not valuing CpS by combo payout) doesn't cost
+much here because *maximizing CpS is the right move anyway* — the correct
+combo-aware objective and the buyer's passive-payback objective point the same
+direction. The one change that would help is NOT a reserve; it would be timing
+purchases around Godzamok sells, which is a smaller, separate optimization.
+
 ## Caveats
 
 - The provable-optimum evidence (verify/sweep) is on *small* building-only
   instances. The full-hour `run.js` numbers compare strategies to each other.
+- The integrated sim's Godzamok and Grimoire models are simplified (fixed sell
+  %, expected-value combo summoning); they capture the direction and rough
+  magnitude, not exact in-game refund/click-power formulas.
 - The golden model assumes the three core golden-cookie upgrades are owned and a
   100-minute bank; it omits dragon auras, seasons, Godzamok, and wrinklers. The
   click-value-per-CpS fraction is the single most sensitive input, so clicking
