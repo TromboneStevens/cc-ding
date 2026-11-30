@@ -350,6 +350,17 @@
             <input type="range" id="optimizerReservePct" min="0" max="95" step="5" />
             <span class="val" id="optimizerReservePctVal"></span>
           </div>
+          <div class="row">
+            <label class="lbl" for="optimizerPatience">Patience (save for big buys)</label>
+            <input type="range" id="optimizerPatience" min="1" max="5" step="0.5" />
+            <span class="val" id="optimizerPatienceVal"></span>
+          </div>
+          <p class="note" style="opacity:.6;">
+            When the best-value buy isn't affordable yet, hold out for it instead
+            of spending on a much-weaker cheap buy — if its payback is at least
+            this many times better. 1x = off (always buy the cheapest available);
+            higher = more patient. Helps avoid wasting a frenzy on tiny upgrades.
+          </p>
 
           <div class="row">
             <label class="lbl" for="gardenSoil">Garden soil</label>

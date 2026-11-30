@@ -42,6 +42,11 @@
     // consequential ones (research/tech, season switches, toggles) which stay
     // manual.
     optimizerBuyFreebies: true,
+    // Patience: when the top payback pick isn't affordable yet, save for it
+    // (buy nothing) rather than spending on a much-worse cheap buy, IF the top
+    // pick's payback is at least this many times better. 1 = always buy the
+    // cheapest available now (no patience); higher = hold out for the big ones.
+    optimizerPatience: 2,
 
     // Coordination between the garden and the optimizer (they share one bank).
     //   "gardenFirst"    - optimizer reserves the garden's next seed cost; the
@@ -1154,29 +1159,56 @@
     // zero-CpS items we'd rather not waste the bank on. We never sit idle when a
     // genuinely good affordable buy exists.
     if (!bestAffordable) {
-      if (affordableBest) {
-        target = affordableBest; // buy the best in-range value now
-      } else {
-        // Nothing is affordable yet. Don't fixate on `best` (the lowest-PAYBACK
-        // item, which is often also the most EXPENSIVE and many hours away).
-        // Instead queue the CHEAPEST positive-CpS item, so the buy loop snaps it
-        // up the moment the bank first reaches it — then re-rank picks the next.
-        // This walks up naturally (buy cheap gains as they come into range,
-        // each accelerating toward the big ones) instead of idling for the one
-        // priciest thing.
-        let cheapest = null;
+      // Candidate to buy "on the way": the best-payback item we can afford now,
+      // or if none affordable, the cheapest positive-CpS item (soonest to reach).
+      let soonCandidate = affordableBest;
+      if (!soonCandidate) {
         for (const e of list) {
-          if (e.payback < Infinity && (!cheapest || e.price < cheapest.price)) {
-            cheapest = e;
+          if (e.payback < Infinity && (!soonCandidate || e.price < soonCandidate.price)) {
+            soonCandidate = e;
           }
         }
-        target = cheapest; // may still be null if literally nothing has CpS gain
+      }
+
+      // PATIENCE: don't fritter cookies on a much-worse buy when `best` (the
+      // top payback-time pick) is clearly superior and reachable. Buying a tiny
+      // <1%-CpS upgrade while saving for a transformative one is wasteful —
+      // especially during a frenzy, when banking reaches the big one fast.
+      //
+      // Rule: prefer to SAVE for `best` when its payback is at least
+      // `optimizerPatience`x better than the candidate's, and `best` is within a
+      // sane wait (<= best's own payback time of banking — i.e. we'd afford it
+      // before it would even pay itself back). Otherwise buy the candidate now.
+      const patience = Math.max(1, Number(settings.optimizerPatience) || 1);
+      let saveForBest = false;
+      if (soonCandidate && best && best.obj !== soonCandidate.obj && baseCps > 0) {
+        const betterRatio = soonCandidate.payback / best.payback; // >1 means best is better
+        const waitForBest = (best.price - Game.cookies) / baseCps;
+        // During a frenzy, income is inflated so the wait estimate is short and
+        // saving is extra attractive; relax the reachability bound then.
+        const frenzyOn = cpsBoostActive();
+        const reachable = waitForBest <= best.payback * (frenzyOn ? 4 : 1);
+        if (betterRatio >= patience && reachable) saveForBest = true;
+      }
+
+      if (saveForBest) {
+        target = null; // hold and bank toward `best`
         if (window.__ccOptDebug) {
-          const waitSecs =
-            cheapest && baseCps > 0 ? (cheapest.price - Game.cookies) / baseCps : Infinity;
+          const waitSecs = baseCps > 0 ? (best.price - Game.cookies) / baseCps : Infinity;
           console.log(
-            "[CC Auto opt] nothing affordable; queuing cheapest:",
-            cheapest ? cheapest.name + " (" + Math.round(waitSecs) + "s away)" : "none"
+            "[CC Auto opt] saving for " + best.name + " (payback " +
+              Math.round(best.payback) + "s, ~" + Math.round(waitSecs) +
+              "s away) instead of weaker " +
+              (soonCandidate ? soonCandidate.name : "?")
+          );
+        }
+      } else {
+        target = soonCandidate || null;
+        if (window.__ccOptDebug && target) {
+          const waitSecs = baseCps > 0 ? (target.price - Game.cookies) / baseCps : Infinity;
+          console.log(
+            "[CC Auto opt] buying on the way: " + target.name +
+              " (payback " + Math.round(target.payback) + "s, ~" + Math.round(waitSecs) + "s away)"
           );
         }
       }
@@ -1408,6 +1440,7 @@
     { k: "optimizerAchievements", t: "toggle", label: "Value building achievements", adv: true },
 
     { k: "optimizerReservePct", t: "range", label: "Cookie reserve", r: [0, 95, 5, "%"], adv: true },
+    { k: "optimizerPatience", t: "range", label: "Patience (save for big buys)", r: [1, 5, 0.5, "x"], adv: true },
     {
       k: "gardenSoil",
       t: "select",

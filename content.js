@@ -39,6 +39,7 @@
     optimizerBuyUpgrades: true,
     optimizerOverlay: true,
     optimizerBuyFreebies: true,
+    optimizerPatience: 2,
     gardenPriority: "balanced", // "gardenFirst" | "buildingsFirst" | "balanced"
     gardenPriorityThreshold: 60, // seconds of CpS (balanced-mode cutoff)
     godzamok: false,
