@@ -76,6 +76,20 @@
         font-weight: 700;
         font-size: 14px;
       }
+      #enableAllBots {
+        display: block;
+        width: 100%;
+        background: #d9a441;
+        color: #2b1d10;
+        font: 700 14px system-ui, sans-serif;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px;
+        cursor: pointer;
+      }
+      #enableAllBots:hover {
+        background: #e7b858;
+      }
       /* iOS-style switch: a <label> wrapping the hidden checkbox. */
       .switch {
         position: relative;
@@ -183,6 +197,12 @@
         </label>
       </div>
     </div>
+
+    <button id="enableAllBots" type="button">▶ Enable all bots</button>
+    <p class="note" style="opacity:.6;margin:4px 0 10px;">
+      One click turns everything on with sensible defaults. Everything else is
+      tucked away below — you never need to touch it.
+    </p>
 
     <div id="statusBox">
       <div id="statusRate">Enable automation to see live stats.</div>
@@ -411,6 +431,18 @@
               <option value="100">100</option>
               <option value="162">162 (0% shown)</option>
             </select>
+          </div>
+          <div class="row">
+            <span class="lbl">Auto-grind seasons</span>
+            <label class="switch">
+              <input type="checkbox" id="autoSeason" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <label class="lbl" for="seasonMaxSwitches">Max season switches</label>
+            <input type="range" id="seasonMaxSwitches" min="0" max="100" step="5" />
+            <span class="val" id="seasonMaxSwitchesVal"></span>
           </div>
 
           <div class="row">
