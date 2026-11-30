@@ -32,6 +32,8 @@
 
     autoSeason: true, // autonomous season grinder (needs the Season switcher)
     seasonMaxSwitches: 30, // per-ascension safety cap on season switches
+    autoOpenMinigames: true, // open each minigame once its building hits level 1
+    autoPantheon: true, // auto-slot the best active Pantheon build, then leave it
 
     autoGarden: false,
     gardenMode: "unlock", // "goldenclover" | "bakeberry" | "unlock"
