@@ -24,6 +24,15 @@
     autoStock: false,
     stockBuyBelow: 15,
     stockSellAbove: 85,
+    // Auto-hire Stockbrokers. Each broker reduces stock-buying overhead
+    // multiplicatively (overhead = 20% * 0.95^brokers), with diminishing
+    // returns. stockBrokerTarget is how many to hold: the wiki's well-known
+    // break points are 59 (overhead drops under 1%) and 162 (the game displays
+    // 0.00% overhead). Capped in-game by getMaxBrokers() = ceil(highest grandmas
+    // this run / 10 + grandma level), so a high target just means "as many as
+    // the game allows, up to this".
+    stockAutoBroker: false,
+    stockBrokerTarget: 162, // 0 = none; 59 ≈ <1% overhead; 162 = shown 0%
     autoGarden: false,
     gardenMode: "goldenclover",
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
@@ -227,6 +236,80 @@
       console.log("[CC Auto stock]", ...args);
   }
 
+  // Auto-hire Stockbrokers up to the user's target (capped by the game's max).
+  // Brokers cut the overhead on every stock BUY (overhead = 20% * 0.95^brokers),
+  // so hiring them before trading makes this tick's buys cheaper. A broker costs
+  // a flat 20 minutes of raw CpS (getBrokerPrice()); the benefit is paid back
+  // the more you trade, which is exactly why we only run this when auto-stock
+  // trading is on.
+  //
+  // We buy at most ONE broker per tick (cheap, avoids a burst) and respect the
+  // optimizer's cookie reserve so hiring never starves building purchases. We
+  // buy via the game's own #bankBrokersBuy button when present (it applies the
+  // same max/affordability guard the game uses), falling back to replicating
+  // that guarded transaction directly.
+  function tickBrokers(S) {
+    if (!settings.stockAutoBroker) return;
+    if (typeof S.getMaxBrokers !== "function" || typeof S.getBrokerPrice !== "function") {
+      sdbg("broker API missing on this game version");
+      return;
+    }
+    const have = S.brokers | 0;
+    const gameMax = Math.max(0, S.getMaxBrokers() | 0);
+    // stockBrokerTarget may arrive as a string from the select UI; coerce it.
+    const want = clamp(Number(settings.stockBrokerTarget) || 0, 0, 1000);
+    const target = Math.min(want, gameMax);
+    if (have >= target) {
+      sdbg("brokers at target: have=" + have + " target=" + target + " (gameMax=" + gameMax + ")");
+      return;
+    }
+
+    let price = 0;
+    try {
+      price = S.getBrokerPrice();
+    } catch (e) {
+      return;
+    }
+    if (!(price > 0)) return;
+
+    // Respect the optimizer's reserve so brokers don't eat cookies the building
+    // buyer is saving. Only the spendable portion may go to a broker.
+    const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
+    const spendable = Game.cookies * (1 - reservePct);
+    if (price > spendable) {
+      sdbg(
+        "want a broker (have=" + have + "/" + target + ") but can't afford within reserve: " +
+          "price=" + Math.round(price) + " spendable=" + Math.round(spendable)
+      );
+      return;
+    }
+
+    let ok = false;
+    // Preferred path: click the game's own buy button (reuses its guard).
+    const btn = document.getElementById("bankBrokersBuy");
+    if (btn) {
+      const before = S.brokers | 0;
+      guard(() => btn.click());
+      ok = (S.brokers | 0) > before;
+    }
+    // Fallback: replicate the game's guarded transaction directly.
+    if (!ok && S.brokers < gameMax && Game.cookies >= price) {
+      guard(() => {
+        if (typeof Game.Spend === "function") Game.Spend(price);
+        else Game.cookies -= price;
+        S.brokers = (S.brokers | 0) + 1;
+        ok = true;
+      });
+    }
+    if (ok) {
+      const overhead = 20 * Math.pow(0.95, S.brokers | 0);
+      sdbg(
+        "HIRED broker -> have=" + (S.brokers | 0) + "/" + target +
+          " (overhead now " + overhead.toFixed(2) + "%, cost " + Math.round(price) + ")"
+      );
+    }
+  }
+
   function tickStock() {
     if (!settings.autoStock) return;
     const S = getMinigame("Bank");
@@ -238,6 +321,9 @@
       sdbg("Bank minigame present but API missing");
       return;
     }
+
+    // Hire brokers first so this tick's buys get the reduced overhead.
+    tickBrokers(S);
 
     const level = (S.parent && S.parent.level) || 1;
     const ceiling = 100 + (level - 1) * 3;
@@ -1461,6 +1547,19 @@
     { k: "gardenPriorityThreshold", t: "range", label: "Garden-first if ≤", r: [0, 600, 10, "s"], adv: true },
     { k: "stockBuyBelow", t: "range", label: "Stock buy below", r: [0, 100, 5, "%"], adv: true },
     { k: "stockSellAbove", t: "range", label: "Stock sell above", r: [0, 100, 5, "%"], adv: true },
+    { k: "stockAutoBroker", t: "toggle", label: "Auto-hire brokers", adv: true },
+    {
+      k: "stockBrokerTarget",
+      t: "select",
+      label: "Broker target",
+      o: [
+        ["0", "None"],
+        ["59", "59 (≈1% overhead)"],
+        ["100", "100"],
+        ["162", "162 (0% shown)"],
+      ],
+      adv: true,
+    },
     { k: "godzamokSellPct", t: "range", label: "Godzamok sell %", r: [10, 90, 10, "%"], adv: true },
     { k: "godzamokKeepTop", t: "range", label: "Keep top buildings", r: [0, 10, 1, ""], adv: true },
     { k: "godzamokProtectWrinklers", t: "toggle", label: "Godzamok: pause on wrinklers", adv: true },
