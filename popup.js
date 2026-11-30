@@ -15,6 +15,8 @@ const DEFAULTS = {
   autoStock: false,
   stockBuyBelow: 15,
   stockSellAbove: 85,
+  stockAutoBroker: false,
+  stockBrokerTarget: 162,
   autoGarden: false,
   gardenMode: "goldenclover",
   gardenSoil: "auto",
@@ -46,6 +48,7 @@ const CHECKBOXES = [
   "autoWrath",
   "autoLump",
   "autoStock",
+  "stockAutoBroker",
   "autoGarden",
   "optimizer",
   "optimizerLookahead",
@@ -70,7 +73,7 @@ const RANGES = [
   "godzamokSellPct",
   "godzamokKeepTop",
 ];
-const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority", "gardenSoil"];
+const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority", "gardenSoil", "stockBrokerTarget"];
 
 const $ = (id) => document.getElementById(id);
 

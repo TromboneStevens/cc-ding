@@ -22,7 +22,15 @@ has its own toggle so you can mix and match.
   lump until just before it would rot.
 - **Stock Market (Bank minigame)** — buys stocks priced below a threshold and
   sells them above one, with both thresholds expressed as a percentage of the
-  market ceiling (which scales with your Bank level).
+  market ceiling (which scales with your Bank level). It can also **auto-hire
+  Stockbrokers**, which cut the overhead paid on every stock *buy* (overhead =
+  `20% × 0.95^brokers`, with diminishing returns). You pick a target broker
+  count; the game's well-known break points are **59** (overhead drops under
+  1%) and **162** (the game then displays 0.00% overhead), so those are offered
+  as presets. The bot hires one broker per tick up to your target, but never
+  past the game's own cap (`ceil(highest grandmas this run / 10 + grandma
+  level)`) and never below the optimizer's cookie reserve, so hiring can't
+  starve building purchases. Off by default.
 - **Garden (Farm minigame)** — three modes:
   - *Unlock all seeds* — a self-driving crossbreeder. It reads which seeds you
     currently have unlocked and your plot size, picks the next plant whose

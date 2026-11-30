@@ -27,6 +27,8 @@
     autoStock: false,
     stockBuyBelow: 15, // buy when a stock's value is at/under this % of ceiling
     stockSellAbove: 85, // sell when at/over this % of ceiling
+    stockAutoBroker: false, // auto-hire Stockbrokers (cuts stock-buy overhead)
+    stockBrokerTarget: 162, // target broker count: 59 ≈ <1% overhead, 162 = shown 0%
 
     autoGarden: false,
     gardenMode: "goldenclover", // "goldenclover" | "bakeberry" | "unlock"
