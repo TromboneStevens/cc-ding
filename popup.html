@@ -412,6 +412,18 @@
               <option value="162">162 (0% shown)</option>
             </select>
           </div>
+          <div class="row">
+            <span class="lbl">Auto-grind seasons</span>
+            <label class="switch">
+              <input type="checkbox" id="autoSeason" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row">
+            <label class="lbl" for="seasonMaxSwitches">Max season switches</label>
+            <input type="range" id="seasonMaxSwitches" min="0" max="100" step="5" />
+            <span class="val" id="seasonMaxSwitchesVal"></span>
+          </div>
 
           <div class="row">
             <label class="lbl" for="godzamokSellPct">Godzamok sell %</label>

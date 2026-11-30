@@ -33,6 +33,11 @@
     // the game allows, up to this".
     stockAutoBroker: false,
     stockBrokerTarget: 162, // 0 = none; 59 ≈ <1% overhead; 162 = shown 0%
+    // Autonomous season grinder: switches seasons to collect each one's
+    // permanent upgrade drops, following the wiki grind, then stops when done.
+    // Needs the "Season switcher" heavenly upgrade; no-op without it.
+    autoSeason: true,
+    seasonMaxSwitches: 30, // per-ascension safety cap on switches (cost rises 50%/switch)
     autoGarden: false,
     gardenMode: "goldenclover",
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
@@ -366,6 +371,187 @@
         });
         sdbg((ok ? "SOLD " : "sell FAILED ") + good.symbol + " @" + price.toFixed(1) + " stock=" + good.stock);
       }
+    }
+  }
+
+  // ------------------------------------------------------------------ seasons
+  // Autonomous season grinder. Seasons (Christmas/Halloween/Valentine's/Easter/
+  // Business Day) each drop PERMANENT upgrades (festive hats, reindeer cookies,
+  // spooky cookies, heart biscuits, eggs) that raise CpS forever. The Season
+  // Switcher heavenly upgrade unlocks the five "biscuit" toggle upgrades that
+  // force a season for 24h. Verified against main.js:
+  //   Game.season            - current season key ('' | christmas | halloween |
+  //                            valentines | fools | easter)
+  //   Game.seasons[key]      - { name, trigger }  (trigger = biscuit name)
+  //   Game.seasonUses        - switches this ascension; biscuit price is
+  //                            1e9 + unbuffedCps*60*1.5^seasonUses, so each
+  //                            switch makes the NEXT one 50% pricier.
+  //   drop pools + counters  - Game.santaDrops/reindeerDrops/halloweenDrops/
+  //                            heartDrops/easterEggs (arrays) and
+  //                            Game.GetHowMany{Santa,Reindeer,Halloween,Heart}
+  //                            Drops()/GetHowManyEggs() (owned counts).
+  //
+  // Strategy (follows the wiki's season-grinding guide, fully hands-off):
+  //   * Only a season with UNCOLLECTED drops is worth being in. We compute each
+  //     season's remaining = poolSize - owned.
+  //   * Business Day ('fools') has NO permanent drops (it's a buff season), so
+  //     the grinder never switches to it.
+  //   * DON'T THRASH: if the CURRENT season still has remaining drops, stay —
+  //     switching mid-grind wastes a switch and permanently raises the price of
+  //     all future switches. Only switch when the current season is exhausted
+  //     (or no season is active).
+  //   * When switching, pick the season with the most remaining drops (ties in
+  //     wiki order). Buy its biscuit only if affordable within the cookie
+  //     reserve, and never exceed seasonMaxSwitches (a runaway-cost safety).
+  //   * When ALL seasons are complete, stop (nothing left to grind). Drops reset
+  //     on ascension, so it re-engages automatically next run.
+  function ssdbg(...args) {
+    if (window.__ccSeasonDebug || window.__ccOptDebug)
+      console.log("[CC Auto season]", ...args);
+  }
+
+  // Seasons that yield permanent drops, each with the drop pools to measure and
+  // its biscuit trigger. Ordered by the wiki's recommended grind priority.
+  const SEASON_GRIND = [
+    {
+      key: "valentines",
+      trigger: "Lovesick biscuit",
+      pools: [["heartDrops", "GetHowManyHeartDrops"]],
+    },
+    {
+      key: "christmas",
+      trigger: "Festive biscuit",
+      pools: [
+        ["santaDrops", "GetHowManySantaDrops"],
+        ["reindeerDrops", "GetHowManyReindeerDrops"],
+      ],
+    },
+    {
+      key: "easter",
+      trigger: "Bunny biscuit",
+      pools: [["easterEggs", "GetHowManyEggs"]],
+    },
+    {
+      key: "halloween",
+      trigger: "Ghostly biscuit",
+      pools: [["halloweenDrops", "GetHowManyHalloweenDrops"]],
+    },
+    // 'fools' (Business Day) intentionally omitted: no permanent drops.
+  ];
+
+  // Remaining (uncollected) permanent drops for a grind-season entry. Returns a
+  // number, or 0 if the game doesn't expose its pools/counters (so we never act
+  // on missing data).
+  function seasonRemaining(entry) {
+    let remaining = 0;
+    for (const [arrName, fnName] of entry.pools) {
+      const arr = Game[arrName];
+      const fn = Game[fnName];
+      if (!Array.isArray(arr) || typeof fn !== "function") continue;
+      let owned = 0;
+      try {
+        owned = fn() | 0;
+      } catch (e) {
+        owned = 0;
+      }
+      remaining += Math.max(0, arr.length - owned);
+    }
+    return remaining;
+  }
+
+  function tickSeason() {
+    if (!settings.autoSeason) return;
+    // Needs the Season Switcher; without it the biscuits can't be bought.
+    if (typeof Game.Has !== "function" || !Game.Has("Season switcher")) {
+      ssdbg("Season switcher not owned - nothing to do");
+      return;
+    }
+    if (!Game.seasons || !Game.Upgrades) return;
+
+    // Runaway-cost safety: never switch more than the user's cap per ascension.
+    const maxSwitches = Math.max(0, clamp(settings.seasonMaxSwitches, 0, 1000));
+    const used = Game.seasonUses | 0;
+
+    // How much does each grindable season still have to give?
+    const status = SEASON_GRIND.map((e) => ({
+      entry: e,
+      remaining: seasonRemaining(e),
+    }));
+    const current = Game.season || "";
+    const currentInfo = status.find((s) => s.entry.key === current);
+
+    ssdbg(
+      "current=" + (current || "none") +
+        " switches=" + used + "/" + maxSwitches +
+        " | " + status.map((s) => s.entry.key + ":" + s.remaining).join(" ")
+    );
+
+    // If the current season still has uncollected drops, STAY — don't thrash.
+    if (currentInfo && currentInfo.remaining > 0) {
+      ssdbg("staying in " + current + " (" + currentInfo.remaining + " drops left)");
+      return;
+    }
+
+    // Pick the best season to switch to: most remaining drops, wiki order ties.
+    let best = null;
+    for (const s of status) {
+      if (s.remaining <= 0) continue;
+      if (s.entry.key === current) continue; // already here & exhausted
+      if (!best || s.remaining > best.remaining) best = s;
+    }
+
+    if (!best) {
+      ssdbg("all seasons complete this ascension - no switching needed");
+      return;
+    }
+
+    if (used >= maxSwitches) {
+      ssdbg("switch cap reached (" + used + "/" + maxSwitches + "); not switching");
+      return;
+    }
+
+    // Buy the biscuit for `best`, respecting the cookie reserve so we never
+    // starve building purchases. Biscuit price = unbuffed CpS * 60 * 1.5^uses
+    // (+1e9), read straight from the upgrade.
+    const up = Game.Upgrades[best.entry.trigger];
+    if (!up) {
+      ssdbg("biscuit upgrade missing: " + best.entry.trigger);
+      return;
+    }
+    let price = 0;
+    try {
+      price = up.getPrice();
+    } catch (e) {
+      return;
+    }
+    const reservePct = clamp(settings.optimizerReservePct, 0, 95) / 100;
+    const spendable = Game.cookies * (1 - reservePct);
+    if (!(price > 0) || price > spendable) {
+      ssdbg(
+        "want to switch to " + best.entry.key + " (" + best.remaining +
+          " drops) but can't afford biscuit within reserve: price=" +
+          Math.round(price) + " spendable=" + Math.round(spendable)
+      );
+      return;
+    }
+
+    let ok = false;
+    try {
+      if (typeof up.buy === "function") {
+        up.buy();
+        ok = true;
+      } else if (typeof up.click === "function") {
+        up.click();
+        ok = true;
+      }
+    } catch (e) {
+      ssdbg("biscuit buy threw for " + best.entry.trigger, e);
+    }
+    if (ok) {
+      ssdbg(
+        "SWITCHED to " + best.entry.key + " (" + best.remaining +
+          " drops to grind, cost " + Math.round(price) + ", switch #" + (used + 1) + ")"
+      );
     }
   }
 
@@ -1560,6 +1746,8 @@
       ],
       adv: true,
     },
+    { k: "autoSeason", t: "toggle", label: "Auto-grind seasons", adv: true },
+    { k: "seasonMaxSwitches", t: "range", label: "Max season switches", r: [0, 100, 5, ""], adv: true },
     { k: "godzamokSellPct", t: "range", label: "Godzamok sell %", r: [10, 90, 10, "%"], adv: true },
     { k: "godzamokKeepTop", t: "range", label: "Keep top buildings", r: [0, 10, 1, ""], adv: true },
     { k: "godzamokProtectWrinklers", t: "toggle", label: "Godzamok: pause on wrinklers", adv: true },
@@ -2293,6 +2481,11 @@
     tickGarden();
   }
 
+  function seasonLoop() {
+    if (!settings.masterEnabled || !gameReady()) return;
+    tickSeason();
+  }
+
   function godzamokLoop() {
     // If an ascension happens mid-combo, the buildings we "sold" are gone
     // (Reset wipes them), so drop any pending rebuy state rather than trying to
@@ -2407,6 +2600,7 @@
   setInterval(slowLoop, 1000); // lumps + housekeeping
   setInterval(stockLoop, 3 * 1000); // check the market every few seconds
   setInterval(gardenLoop, 5 * 1000); // garden cycles slowly
+  setInterval(seasonLoop, 10 * 1000); // seasons change infrequently (24h each)
   setInterval(optimizerLoop, 1000); // re-rank (expensive) once a second
   setInterval(buyLoop, 100); // buy the chosen target the instant it's affordable
   setInterval(godzamokLoop, 500); // react quickly to click-frenzy windows

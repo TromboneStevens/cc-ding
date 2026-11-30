@@ -17,6 +17,8 @@ const DEFAULTS = {
   stockSellAbove: 85,
   stockAutoBroker: false,
   stockBrokerTarget: 162,
+  autoSeason: true,
+  seasonMaxSwitches: 30,
   autoGarden: false,
   gardenMode: "goldenclover",
   gardenSoil: "auto",
@@ -49,6 +51,7 @@ const CHECKBOXES = [
   "autoLump",
   "autoStock",
   "stockAutoBroker",
+  "autoSeason",
   "autoGarden",
   "optimizer",
   "optimizerLookahead",
@@ -72,6 +75,7 @@ const RANGES = [
   "gardenPriorityThreshold",
   "godzamokSellPct",
   "godzamokKeepTop",
+  "seasonMaxSwitches",
 ];
 const SELECTS = ["gardenMode", "optimizerAction", "gardenPriority", "gardenSoil", "stockBrokerTarget"];
 
@@ -89,6 +93,7 @@ function reflectRangeLabels() {
     $("gardenPriorityThreshold").value + "s";
   $("godzamokSellPctVal").textContent = $("godzamokSellPct").value + "%";
   $("godzamokKeepTopVal").textContent = $("godzamokKeepTop").value;
+  $("seasonMaxSwitchesVal").textContent = $("seasonMaxSwitches").value;
   // The threshold slider only matters in "balanced" mode.
   const row = $("gardenPriorityThresholdRow");
   if (row) row.style.display = $("gardenPriority").value === "balanced" ? "" : "none";

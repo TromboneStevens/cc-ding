@@ -30,6 +30,9 @@
     stockAutoBroker: false, // auto-hire Stockbrokers (cuts stock-buy overhead)
     stockBrokerTarget: 162, // target broker count: 59 ≈ <1% overhead, 162 = shown 0%
 
+    autoSeason: true, // autonomous season grinder (needs the Season switcher)
+    seasonMaxSwitches: 30, // per-ascension safety cap on season switches
+
     autoGarden: false,
     gardenMode: "goldenclover", // "goldenclover" | "bakeberry" | "unlock"
     gardenSoil: "auto", // "auto" | "fertilizer" | "clay" | "woodchips" | "dirt"
