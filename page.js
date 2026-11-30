@@ -1142,13 +1142,6 @@
     );
     const bestAffordable = best.price <= spendable;
 
-    // Surface the in-range alternative (blue) only when the overall best is NOT
-    // yet affordable and there's a different affordable pick to show.
-    lastSecondary =
-      !bestAffordable && affordableBest && affordableBest.obj !== best.obj
-        ? affordableBest
-        : null;
-
     // What to actually BUY now. Idle cookies earn nothing, so by default we buy
     // the best affordable positive-payback item right now — even while the gold
     // best buy is still out of reach (a good affordable upgrade accelerates
@@ -1163,20 +1156,37 @@
     if (!bestAffordable) {
       if (affordableBest) {
         target = affordableBest; // buy the best in-range value now
-      } else if (settings.optimizerLookahead) {
-        // nothing good to afford yet; save toward the gold best buy
-        target = null;
+      } else {
+        // Nothing is affordable yet. Don't fixate on `best` (the lowest-PAYBACK
+        // item, which is often also the most EXPENSIVE and many hours away).
+        // Instead queue the CHEAPEST positive-CpS item, so the buy loop snaps it
+        // up the moment the bank first reaches it — then re-rank picks the next.
+        // This walks up naturally (buy cheap gains as they come into range,
+        // each accelerating toward the big ones) instead of idling for the one
+        // priciest thing.
+        let cheapest = null;
+        for (const e of list) {
+          if (e.payback < Infinity && (!cheapest || e.price < cheapest.price)) {
+            cheapest = e;
+          }
+        }
+        target = cheapest; // may still be null if literally nothing has CpS gain
         if (window.__ccOptDebug) {
-          const waitSecs = baseCps > 0 ? (best.price - Game.cookies) / baseCps : Infinity;
+          const waitSecs =
+            cheapest && baseCps > 0 ? (cheapest.price - Game.cookies) / baseCps : Infinity;
           console.log(
-            "[CC Auto opt] saving for", best.name,
-            "(" + Math.round(waitSecs) + "s away); nothing good affordable yet"
+            "[CC Auto opt] nothing affordable; queuing cheapest:",
+            cheapest ? cheapest.name + " (" + Math.round(waitSecs) + "s away)" : "none"
           );
         }
-      } else {
-        target = null; // lookahead off: just wait for the single best buy
       }
     }
+
+    // Blue highlight = the thing we'll actually buy next (target), shown only
+    // when it differs from the gold best buy (i.e. best is out of range and
+    // we're working up to it via a cheaper pick).
+    lastSecondary =
+      target && best && target.obj !== best.obj ? target : null;
 
     // Remember the chosen target + the garden hold so the fast execute loop can
     // buy it the instant it's affordable, without waiting for the next
