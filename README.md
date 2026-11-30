@@ -31,6 +31,24 @@ has its own toggle so you can mix and match.
   past the game's own cap (`ceil(highest grandmas this run / 10 + grandma
   level)`) and never below the optimizer's cookie reserve, so hiring can't
   starve building purchases. Off by default.
+- **Seasons (autonomous grinder)** — needs the **Season switcher** heavenly
+  upgrade (bought during ascension); it's a no-op without it. Each season
+  (Christmas, Halloween, Valentine's, Easter) drops *permanent* upgrades that
+  raise CpS forever; Business Day has no drops so it's skipped. The grinder
+  follows the wiki's season-grinding guide fully hands-off:
+  - It measures how many of each season's drops you still need (from the game's
+    own drop pools and counters).
+  - It **stays** in a season while that season still has uncollected drops —
+    switching mid-grind is wasteful because *every* switch permanently raises
+    the price of all future switches by 50% (cost is `unbuffed CpS × 60 ×
+    1.5^switches`).
+  - It only **switches** when the current season is exhausted, picking the
+    season with the most remaining drops, and only if the biscuit is affordable
+    within your cookie reserve.
+  - It **stops** once every season's drops are collected. Drops reset on
+    ascension, so it re-engages automatically next run.
+  - A *Max season switches* safeguard caps switches per ascension so the
+    exponential switch cost can never run away. On by default.
 - **Garden (Farm minigame)** — three modes:
   - *Unlock all seeds* — a self-driving crossbreeder. It reads which seeds you
     currently have unlocked and your plot size, picks the next plant whose
